@@ -1,0 +1,6 @@
+{
+  "name": "Лабубу Паркур",
+  "description": "2D-платформер и паркур с прыгающими Лабубу на выбор: стартовая карта Солнечная поляна, монеты, батуты и враги.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
