@@ -1,0 +1,1630 @@
+import { GameAudio } from './audio';
+import { getBiomeBlendAtX } from './biomes';
+import {
+  createBossState,
+  resolvePlayerBossCollision,
+  resolvePlayerLavaCollision,
+  updateBoss,
+} from './boss';
+import { getCharacterById } from './characters';
+import { getDayNightState } from './dayNight';
+import {
+  drawCastleGate,
+  drawCastleInteriorBg,
+  drawCastleProps,
+  drawDragonBoss,
+  drawLavaPool,
+} from './drawCastle';
+import {
+  drawCastleExitGate,
+  drawForestButterfliesWorld,
+  drawMysticForestBg,
+  drawRewardDrop,
+} from './drawForest';
+import {
+  drawMerchantStall,
+  drawPiranha,
+  drawRiverPool,
+} from './drawMerchant';
+import { drawLabubu } from './drawLabubu';
+import {
+  drawBlock,
+  drawCheckpoint,
+  drawCoin,
+  drawDecor,
+  drawEnemy,
+  drawGoalFlag,
+  drawHeartPickup,
+  drawMovingPlatform,
+  drawSkyAndParallax,
+} from './drawWorld';
+import { getMapById } from './maps';
+import { selectMusicMode } from './music';
+import {
+  PHYSICS,
+  collectHeartPickups,
+  collectRewardDrops,
+  computeProgress,
+  createBossRewardDrops,
+  createInitialPlayer,
+  maybeCreateHeartPickup,
+  stepPlayer,
+  updateEnemies,
+  updateHeartPickups,
+  updateMovingPlatforms,
+  updateRewardDrops,
+} from './physics';
+import {
+  createPiranhaStates,
+  resolvePlayerPiranhaCollision,
+  resolvePlayerRiverCollision,
+  updatePiranhas,
+} from './river';
+import {
+  applyUpgradeStats,
+  findNearbyMerchant,
+  purchaseUpgrade,
+} from './shop';
+import type {
+  Block,
+  BossState,
+  Checkpoint,
+  Coin,
+  Enemy,
+  GameOutcome,
+  GamePhase,
+  HeartPickup,
+  HudSnapshot,
+  InputState,
+  LabubuId,
+  MapDefinition,
+  MerchantDef,
+  MovingPlatform,
+  PiranhaState,
+  PlayerState,
+  RewardDrop,
+  ShopUpgradeId,
+} from './types';
+
+interface Particle {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+  gravity: number;
+  shape: 'circle' | 'star';
+}
+
+interface FloatingText {
+  active: boolean;
+  x: number;
+  y: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  text: string;
+  color: string;
+}
+
+const PARTICLE_POOL_SIZE = 160;
+const FLOAT_TEXT_POOL_SIZE = 16;
+const BEST_SCORE_PREFIX = 'labubu_parkour_best_v1_';
+
+export interface EngineCallbacks {
+  onHudUpdate: (snapshot: HudSnapshot) => void;
+}
+
+export class LabubuGameEngine {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private container: HTMLElement;
+  private callbacks: EngineCallbacks;
+  private audio = new GameAudio();
+
+  private rafId: number | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private lastTimestamp = 0;
+  private worldTime = 0;
+  private runElapsed = 0;
+  private hitstopTimer = 0;
+  private defeatDelayTimer = 0;
+  private trauma = 0;
+  private hudEmitAccum = 0;
+
+  private viewW = 1280;
+  private viewH = 720;
+  private worldScale = 1;
+  private camX = 0;
+  private camY = 0;
+  private camVx = 0;
+  private camVy = 0;
+  private camLookAhead = 72;
+
+  private phase: GamePhase = 'title';
+  private outcome: GameOutcome = 'none';
+  private characterId: LabubuId = 'cocoa';
+  private map: MapDefinition = getMapById('sunny-meadow');
+
+  private blocks: Block[] = [];
+  private platforms: MovingPlatform[] = [];
+  private coins: Coin[] = [];
+  private hearts: HeartPickup[] = [];
+  private rewardDrops: RewardDrop[] = [];
+  private heartCounter = 0;
+  private enemies: Enemy[] = [];
+  private checkpoint: Checkpoint = { x: 0, y: 0, activated: false };
+  private secondCheckpoint: Checkpoint | null = null;
+  private thirdCheckpoint: Checkpoint | null = null;
+  private fourthCheckpoint: Checkpoint | null = null;
+  private fifthCheckpoint: Checkpoint | null = null;
+  private sixthCheckpoint: Checkpoint | null = null;
+  private piranhas: PiranhaState[] = [];
+  private boss: BossState | null = null;
+  private exitGateOpen = 0;
+  private shopOpen = false;
+  private nearbyMerchant: MerchantDef | null = null;
+  private totalCoins = 0;
+  private player: PlayerState = createInitialPlayer(110, 496);
+  private bestScore = 0;
+  private isNewBest = false;
+
+  // Fixed zero-GC pools
+  private particles: Particle[] = [];
+  private particleCursor = 0;
+  private floatTexts: FloatingText[] = [];
+  private floatCursor = 0;
+
+  // Unified input state
+  private keys = new Set<string>();
+  private touchLeft = false;
+  private touchRight = false;
+  private touchJumpHeld = false;
+  private jumpQueued = false;
+  private dashQueued = false;
+
+  private frozenSnapshot: HudSnapshot | null = null;
+
+  constructor(container: HTMLElement, callbacks: EngineCallbacks) {
+    this.container = container;
+    this.callbacks = callbacks;
+
+    this.canvas = document.createElement('canvas');
+    this.canvas.setAttribute('data-testid', 'game-canvas');
+    this.canvas.style.display = 'block';
+    this.canvas.style.width = '100%';
+    this.canvas.style.height = '100%';
+    this.canvas.tabIndex = 0;
+    this.canvas.style.outline = 'none';
+    container.appendChild(this.canvas);
+
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas2D context unavailable');
+    this.ctx = ctx;
+
+    for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+      this.particles.push({
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        life: 0,
+        maxLife: 1,
+        size: 4,
+        color: '#fff',
+        gravity: 400,
+        shape: 'circle',
+      });
+    }
+
+    for (let i = 0; i < FLOAT_TEXT_POOL_SIZE; i++) {
+      this.floatTexts.push({
+        active: false,
+        x: 0,
+        y: 0,
+        vy: -55,
+        life: 0,
+        maxLife: 0.9,
+        text: '',
+        color: '#fff',
+      });
+    }
+
+    this.loadLevelState(this.map.id);
+    this.syncBodyState('title');
+    this.bindEvents();
+    this.handleResize();
+    this.emitHud(true);
+
+    // Respect ?autostart=1 (and optional ?warp=gate|lava|boss for instant inspection)
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1') {
+        this.startGame();
+        const warp = params.get('warp');
+        if (warp === 'gate' && this.map.castle) {
+          this.warpPlayer(this.map.castle.gateX - 180, this.map.castle.floorY - PHYSICS.playerH);
+        } else if (warp === 'lava' && this.map.lavaPools && this.map.lavaPools.length > 0) {
+          this.warpPlayer(this.map.lavaPools[0].x - 90, this.map.castle ? this.map.castle.floorY - PHYSICS.playerH : this.map.spawnY);
+        } else if (warp === 'tower') {
+          this.warpPlayer(11310, this.map.castle ? this.map.castle.floorY - PHYSICS.playerH : this.map.spawnY);
+        } else if (warp === 'forge') {
+          this.warpPlayer(12590, this.map.castle ? this.map.castle.floorY - PHYSICS.playerH : this.map.spawnY);
+        } else if (warp === 'chasm') {
+          this.warpPlayer(14490, this.map.castle ? this.map.castle.floorY - PHYSICS.playerH : this.map.spawnY);
+        } else if (warp === 'royal') {
+          this.warpPlayer(15290, this.map.castle ? this.map.castle.floorY - PHYSICS.playerH : this.map.spawnY);
+        } else if (warp === 'boss' && this.map.boss) {
+          this.warpPlayer(this.map.boss.triggerX + 30, this.map.castle ? this.map.castle.floorY - PHYSICS.playerH : this.map.spawnY);
+          this.boss!.active = true;
+          this.boss!.phase = 'patrol';
+          this.boss!.phaseTimer = 1.4;
+        } else if (warp === 'exit' && this.map.castle) {
+          const floorY = this.map.castle.floorY;
+          if (this.boss) {
+            this.boss.active = true;
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+            this.rewardDrops = createBossRewardDrops(this.boss.x + this.boss.w / 2, floorY - 60);
+            this.hearts.push({
+              id: 'boss-heart',
+              x: this.boss.x + this.boss.w / 2,
+              y: floorY - 36,
+              vx: 0,
+              vy: -140,
+              hover: false,
+              life: 30,
+              maxLife: 30,
+              grounded: false,
+              phase: 0,
+            });
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(16860, floorY - PHYSICS.playerH);
+        } else if (warp === 'forest') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(17480, 560 - PHYSICS.playerH);
+        } else if (warp === 'forest-deep') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(19260, 560 - PHYSICS.playerH);
+        } else if (warp === 'merchant') {
+          this.player.coins = 95;
+          this.player.gold = 95;
+          this.warpPlayer(9355, 560 - PHYSICS.playerH);
+          this.nearbyMerchant = findNearbyMerchant(
+            this.player.x,
+            this.player.w,
+            this.player.y,
+            this.player.h,
+            this.map.merchants ?? []
+          );
+          if (params.get('shop') === '1' && this.nearbyMerchant) {
+            this.shopOpen = true;
+          }
+          this.emitHud(true);
+        } else if (warp === 'merchant-forest') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.player.coins = 120;
+          this.player.gold = 120;
+          this.warpPlayer(17535, 560 - PHYSICS.playerH);
+          this.nearbyMerchant = findNearbyMerchant(
+            this.player.x,
+            this.player.w,
+            this.player.y,
+            this.player.h,
+            this.map.merchants ?? []
+          );
+          this.emitHud(true);
+        } else if (warp === 'river') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(20840, 560 - PHYSICS.playerH);
+        } else if (warp === 'ruins') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(23760, 560 - PHYSICS.playerH);
+        } else if (warp === 'thicket') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(26920, 560 - PHYSICS.playerH);
+        } else if (warp === 'glade') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(30120, 560 - PHYSICS.playerH);
+        }
+        this.syncMusicMode();
+      }
+    }
+
+    this.lastTimestamp = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private warpPlayer(x: number, y: number): void {
+    this.player.x = x;
+    this.player.y = y;
+    this.player.lastCheckpointX = x;
+    this.player.lastCheckpointY = y;
+    const viewWorldW = this.viewW / Math.max(0.5, this.worldScale);
+    const maxCamX = Math.max(0, this.map.worldWidth - viewWorldW);
+    this.camX = Math.max(0, Math.min(maxCamX, x - viewWorldW * 0.28));
+    this.camVx = 0;
+    this.emitHud(true);
+  }
+
+  public destroy(): void {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.resizeObserver?.disconnect();
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.onWindowBlur);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.audio.destroy();
+    this.canvas.remove();
+  }
+
+  public setCharacter(id: LabubuId): void {
+    this.characterId = id;
+    this.emitHud(true);
+  }
+
+  public setMap(mapId: string): void {
+    this.map = getMapById(mapId);
+    this.loadLevelState(this.map.id);
+    this.emitHud(true);
+  }
+
+  public toggleMute(): void {
+    this.audio.muted = !this.audio.muted;
+    this.emitHud(true);
+  }
+
+  public startGame(): void {
+    this.audio.unlock();
+    this.loadLevelState(this.map.id);
+    this.clearHeldInputs();
+    this.outcome = 'none';
+    this.isNewBest = false;
+    this.frozenSnapshot = null;
+    this.defeatDelayTimer = 0;
+    this.hitstopTimer = 0;
+    this.runElapsed = 0;
+    this.phase = 'playing';
+    this.syncBodyState('playing');
+    this.syncMusicMode();
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    this.canvas.focus({ preventScroll: true });
+    this.emitHud(true);
+  }
+
+  public pauseGame(): void {
+    if (this.phase !== 'playing') return;
+    this.clearHeldInputs();
+    this.phase = 'paused';
+    this.syncBodyState('paused');
+    this.syncMusicMode();
+    this.audio.updateLavaAmbience(0, 0);
+    this.emitHud(true);
+  }
+
+  public resumeGame(): void {
+    if (this.phase !== 'paused') return;
+    this.clearHeldInputs();
+    this.phase = 'playing';
+    this.syncBodyState('playing');
+    this.syncMusicMode();
+    this.canvas.focus({ preventScroll: true });
+    this.emitHud(true);
+  }
+
+  public openShop(): void {
+    if (this.phase !== 'playing' || !this.nearbyMerchant) return;
+    this.clearHeldInputs();
+    this.shopOpen = true;
+    this.audio.updateLavaAmbience(0, 0);
+    this.emitHud(true);
+  }
+
+  public closeShop(): void {
+    if (!this.shopOpen) return;
+    this.clearHeldInputs();
+    this.shopOpen = false;
+    this.canvas.focus({ preventScroll: true });
+    this.emitHud(true);
+  }
+
+  public buyUpgrade(id: ShopUpgradeId): void {
+    if (this.phase !== 'playing' || !this.shopOpen) return;
+    const res = purchaseUpgrade(id, this.player);
+    if (!res.ok) return;
+    this.audio.playShopBuy();
+    this.spawnBurst(
+      this.player.x + this.player.w / 2,
+      this.player.y + 18,
+      14,
+      id === 'extra_heart' || id === 'heal_potion' ? '#fb7185' : '#fde047',
+      155,
+      'star'
+    );
+    this.spawnFloatingText(this.player.x + this.player.w / 2, this.player.y - 16, res.label, '#fef08a');
+    this.emitHud(true);
+  }
+
+  public returnToTitle(): void {
+    this.clearHeldInputs();
+    this.outcome = 'none';
+    this.frozenSnapshot = null;
+    this.defeatDelayTimer = 0;
+    this.shopOpen = false;
+    this.nearbyMerchant = null;
+    this.loadLevelState(this.map.id);
+    this.phase = 'title';
+    this.syncBodyState('title');
+    this.syncMusicMode();
+    this.audio.updateLavaAmbience(0, 0);
+    this.emitHud(true);
+  }
+
+  public setTouchControl(control: 'left' | 'right' | 'jump' | 'dash', active: boolean): void {
+    if (control === 'left') this.touchLeft = active;
+    if (control === 'right') this.touchRight = active;
+    if (control === 'jump') {
+      if (active && !this.touchJumpHeld) this.jumpQueued = true;
+      this.touchJumpHeld = active;
+    }
+    if (control === 'dash' && active) {
+      this.dashQueued = true;
+    }
+  }
+
+  private syncBodyState(state: GamePhase): void {
+    document.body.dataset.state = state;
+  }
+
+  private loadBestScore(mapId: string): number {
+    try {
+      const raw = localStorage.getItem(`${BEST_SCORE_PREFIX}${mapId}`);
+      return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private saveBestScore(mapId: string, score: number): void {
+    try {
+      localStorage.setItem(`${BEST_SCORE_PREFIX}${mapId}`, String(Math.round(score)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private loadLevelState(mapId: string): void {
+    this.map = getMapById(mapId);
+    this.bestScore = this.loadBestScore(this.map.id);
+    this.blocks = this.map.blocks.map((b) => ({
+      ...b,
+      used: false,
+      bumpTimer: 0,
+      bounceCompress: 0,
+    }));
+    this.platforms = this.map.movingPlatforms.map((p) => ({
+      ...p,
+      vx: 0,
+      vy: 0,
+    }));
+    this.coins = this.map.coins.map((c) => ({
+      ...c,
+      collected: false,
+    }));
+    this.hearts = [];
+    this.rewardDrops = [];
+    this.heartCounter = 0;
+    this.enemies = this.map.enemies.map((e) => ({
+      ...e,
+      vx: 0,
+      vy: 0,
+      alive: true,
+      koTimer: 0,
+      koVy: 0,
+      dir: -1,
+      telegraphTimer: 0,
+      grounded: e.kind !== 'wasp' && e.kind !== 'wisp',
+      hitFlash: 0,
+    }));
+    this.checkpoint = {
+      ...this.map.checkpoint,
+      activated: false,
+    };
+    this.secondCheckpoint = this.map.secondCheckpoint
+      ? { ...this.map.secondCheckpoint, activated: false }
+      : null;
+    this.thirdCheckpoint = this.map.thirdCheckpoint
+      ? { ...this.map.thirdCheckpoint, activated: false }
+      : null;
+    this.fourthCheckpoint = this.map.fourthCheckpoint
+      ? { ...this.map.fourthCheckpoint, activated: false }
+      : null;
+    this.fifthCheckpoint = this.map.fifthCheckpoint
+      ? { ...this.map.fifthCheckpoint, activated: false }
+      : null;
+    this.sixthCheckpoint = this.map.sixthCheckpoint
+      ? { ...this.map.sixthCheckpoint, activated: false }
+      : null;
+    this.piranhas = createPiranhaStates(this.map.piranhas ?? []);
+    this.boss = this.map.boss ? createBossState(this.map.boss) : null;
+    this.exitGateOpen = 0;
+    this.shopOpen = false;
+    this.nearbyMerchant = null;
+
+    const crateCoins = this.blocks.reduce((sum, b) => sum + (b.kind === 'crate' ? b.bonusCoins ?? 2 : 0), 0);
+    this.totalCoins = this.coins.length + crateCoins;
+
+    this.player = createInitialPlayer(this.map.spawnX, this.map.spawnY);
+    // Reset pools
+    for (const p of this.particles) p.active = false;
+    for (const ft of this.floatTexts) ft.active = false;
+
+    this.camX = 0;
+    this.camY = 0;
+    this.camVx = 0;
+    this.camVy = 0;
+    this.camLookAhead = 72;
+  }
+
+  private clearHeldInputs(): void {
+    this.keys.clear();
+    this.touchLeft = false;
+    this.touchRight = false;
+    this.touchJumpHeld = false;
+    this.jumpQueued = false;
+    this.dashQueued = false;
+  }
+
+  private bindEvents(): void {
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(this.container);
+    window.addEventListener('keydown', this.onKeyDown, { passive: false });
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.onWindowBlur);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+  }
+
+  private handleResize(): void {
+    const rect = this.container.getBoundingClientRect();
+    this.viewW = Math.max(320, Math.round(rect.width));
+    this.viewH = Math.max(240, Math.round(rect.height));
+    const isTouchOrNarrow =
+      this.viewW < 820 || (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+    const dprCap = isTouchOrNarrow ? 1.5 : 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+    this.canvas.width = Math.round(this.viewW * dpr);
+    this.canvas.height = Math.round(this.viewH * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Keep both vertical framing and horizontal lookahead comfortable on portrait & landscape phones
+    const scaleByH = this.viewH / 680;
+    const scaleByW = this.viewW < 680 ? this.viewW / 600 : 1.22;
+    this.worldScale = Math.max(0.56, Math.min(1.22, scaleByH, scaleByW));
+  }
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    const code = e.code;
+
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
+      e.preventDefault();
+    }
+
+    if (code === 'KeyM' && !e.repeat) {
+      this.toggleMute();
+      return;
+    }
+
+    if (this.phase === 'title') {
+      if ((code === 'Enter' || code === 'Space') && !e.repeat) {
+        this.startGame();
+      }
+      return;
+    }
+
+    if (this.phase === 'gameover') {
+      if ((code === 'Enter' || code === 'Space') && !e.repeat) {
+        this.startGame();
+      }
+      return;
+    }
+
+    if ((code === 'Escape' || code === 'KeyP') && !e.repeat) {
+      if (this.shopOpen) {
+        this.closeShop();
+      } else if (this.phase === 'playing') {
+        this.pauseGame();
+      } else if (this.phase === 'paused') {
+        this.resumeGame();
+      }
+      return;
+    }
+
+    if (this.shopOpen) {
+      if ((code === 'KeyE' || code === 'KeyF') && !e.repeat) {
+        this.closeShop();
+      }
+      return;
+    }
+
+    if ((code === 'KeyE' || code === 'KeyF') && !e.repeat && this.phase === 'playing' && this.nearbyMerchant) {
+      this.openShop();
+      return;
+    }
+
+    if (code === 'KeyR' && !e.repeat && (this.phase === 'playing' || this.phase === 'paused')) {
+      this.startGame();
+      return;
+    }
+
+    if (!e.repeat) {
+      if (code === 'Space' || code === 'ArrowUp' || code === 'KeyW') {
+        this.jumpQueued = true;
+      }
+      if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyE' || code === 'KeyK') {
+        this.dashQueued = true;
+      }
+    }
+
+    this.keys.add(code);
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.code);
+  };
+
+  private onWindowBlur = (): void => {
+    this.clearHeldInputs();
+  };
+
+  private onVisibilityChange = (): void => {
+    if (document.hidden) this.clearHeldInputs();
+  };
+
+  private spawnParticle(
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    color: string,
+    size: number,
+    maxLife: number,
+    gravity = 420,
+    shape: 'circle' | 'star' = 'circle'
+  ): void {
+    const p = this.particles[this.particleCursor];
+    this.particleCursor = (this.particleCursor + 1) % PARTICLE_POOL_SIZE;
+    p.active = true;
+    p.x = x;
+    p.y = y;
+    p.vx = vx;
+    p.vy = vy;
+    p.color = color;
+    p.size = size;
+    p.life = maxLife;
+    p.maxLife = maxLife;
+    p.gravity = gravity;
+    p.shape = shape;
+  }
+
+  private spawnBurst(
+    x: number,
+    y: number,
+    count: number,
+    color: string,
+    speed: number,
+    shape: 'circle' | 'star' = 'circle'
+  ): void {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const spd = speed * (0.45 + Math.random() * 0.7);
+      this.spawnParticle(
+        x,
+        y,
+        Math.cos(a) * spd,
+        Math.sin(a) * spd - 40,
+        color,
+        3.5 + Math.random() * 3.5,
+        0.3 + Math.random() * 0.25,
+        shape === 'star' ? 240 : 480,
+        shape
+      );
+    }
+  }
+
+  private spawnFloatingText(x: number, y: number, text: string, color = '#fffaf0'): void {
+    const ft = this.floatTexts[this.floatCursor];
+    this.floatCursor = (this.floatCursor + 1) % FLOAT_TEXT_POOL_SIZE;
+    ft.active = true;
+    ft.x = x;
+    ft.y = y;
+    ft.vy = -58;
+    ft.life = 0.85;
+    ft.maxLife = 0.85;
+    ft.text = text;
+    ft.color = color;
+  }
+
+  private loop = (timestamp: number): void => {
+    const rawDt = (timestamp - this.lastTimestamp) / 1000;
+    this.lastTimestamp = timestamp;
+    const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+
+    this.worldTime += dt;
+    this.updateParticles(dt);
+
+    if (this.trauma > 0) {
+      this.trauma = Math.max(0, this.trauma - dt * 2.6);
+    }
+
+    if (this.phase === 'title') {
+      // Gentle living world behind the title screen
+      updateMovingPlatforms(this.platforms, this.worldTime, dt);
+      updateEnemies(this.enemies, dt, this.worldTime);
+      this.player.blinkTimer -= dt;
+      if (this.player.blinkTimer <= -0.13) {
+        this.player.blinkTimer = 2.6 + Math.random() * 2;
+      }
+      // Smoothly frame the resting Labubu on the left-center terrace
+      this.camX = 0;
+      this.camY = 0;
+    } else if (this.phase === 'playing') {
+      if (this.shopOpen) {
+        // Keep river piranhas gently animating behind the shop pause
+        updatePiranhas(this.piranhas, this.worldTime);
+      } else if (this.defeatDelayTimer > 0) {
+        this.defeatDelayTimer = Math.max(0, this.defeatDelayTimer - dt);
+        if (this.defeatDelayTimer === 0) {
+          this.finalizeOutcome('defeat');
+        }
+      } else if (this.hitstopTimer > 0) {
+        this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      } else {
+        this.stepGameplay(dt);
+      }
+
+      this.hudEmitAccum += dt;
+      if (this.hudEmitAccum >= 0.08) {
+        this.hudEmitAccum = 0;
+        this.emitHud(false);
+      }
+    }
+
+    this.render();
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+
+  private stepGameplay(dt: number): void {
+    this.runElapsed += dt;
+    const character = getCharacterById(this.characterId);
+
+    updateMovingPlatforms(this.platforms, this.worldTime, dt);
+    updateEnemies(this.enemies, dt, this.worldTime);
+
+    const input: InputState = {
+      left: this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.touchLeft,
+      right: this.keys.has('ArrowRight') || this.keys.has('KeyD') || this.touchRight,
+      jumpHeld:
+        this.keys.has('Space') ||
+        this.keys.has('ArrowUp') ||
+        this.keys.has('KeyW') ||
+        this.touchJumpHeld,
+      jumpJustPressed: this.jumpQueued,
+      dashJustPressed: this.dashQueued,
+    };
+    this.jumpQueued = false;
+    this.dashQueued = false;
+
+    const prevBottom = this.player.y + this.player.h;
+    const effectiveStats = applyUpgradeStats(character.stats, this.player.upgrades);
+    const events = stepPlayer(
+      this.player,
+      input,
+      effectiveStats,
+      this.blocks,
+      this.platforms,
+      this.coins,
+      this.enemies,
+      this.checkpoint,
+      this.map.goal,
+      this.map.worldWidth,
+      this.map.worldHeight,
+      dt
+    );
+
+    // Check nearby biome merchant for "[E] Лавка" interaction prompt
+    const prevMerchantId = this.nearbyMerchant?.id ?? null;
+    this.nearbyMerchant = findNearbyMerchant(
+      this.player.x,
+      this.player.w,
+      this.player.y,
+      this.player.h,
+      this.map.merchants ?? []
+    );
+    if ((this.nearbyMerchant?.id ?? null) !== prevMerchantId) {
+      this.emitHud(true);
+    }
+
+    // Keep player inside the dragon arena while the boss fight is active; open exit gate after defeat
+    if (this.boss && this.map.castle) {
+      if (this.boss.phase !== 'defeated') {
+        const rightLockX = this.map.castle.arenaEndX - this.player.w - 4;
+        if (this.player.x > rightLockX) {
+          this.player.x = rightLockX;
+          if (this.player.vx > 0) this.player.vx = 0;
+        }
+        if (this.boss.active) {
+          const lockX = this.map.castle.arenaStartX + 12;
+          if (this.player.x < lockX) {
+            this.player.x = lockX;
+            if (this.player.vx < 0) this.player.vx = 0;
+          }
+        }
+      } else if (this.exitGateOpen < 1) {
+        this.exitGateOpen = Math.min(1, this.exitGateOpen + dt * 0.9);
+      }
+    }
+
+    // Castle entrance, Shadow Tower, Mystic Forest, Ruins & Whispering Thicket checkpoints
+    for (const [cp, label] of [
+      [this.secondCheckpoint, 'Замок!'],
+      [this.thirdCheckpoint, 'Башня!'],
+      [this.fourthCheckpoint, 'Лес!'],
+      [this.fifthCheckpoint, 'Руины!'],
+      [this.sixthCheckpoint, 'Чаща!'],
+    ] as const) {
+      if (cp && !cp.activated) {
+        const pcx = this.player.x + this.player.w / 2;
+        if (Math.abs(pcx - cp.x) <= 96) {
+          cp.activated = true;
+          this.player.checkpointReached = true;
+          this.player.lastCheckpointX = cp.x - this.player.w / 2;
+          this.player.lastCheckpointY = cp.y - this.player.h - 4;
+          this.player.score += 250;
+          this.audio.playCheckpoint();
+          const isForestCp = label === 'Лес!' || label === 'Руины!' || label === 'Чаща!';
+          this.spawnBurst(cp.x, cp.y - 60, 14, isForestCp ? '#6ee7b7' : '#fde047', 165, 'star');
+          this.spawnFloatingText(cp.x, cp.y - 96, label, isForestCp ? '#a7f3d0' : '#fef08a');
+          this.emitHud(true);
+        }
+      }
+    }
+
+    // Lava pool hazard checks & proximity-based bubbling lava ambience inside castle
+    if (this.map.lavaPools && this.map.lavaPools.length > 0) {
+      const px = this.player.x + this.player.w / 2;
+      let minDist = Infinity;
+      for (const lava of this.map.lavaPools) {
+        const clampedX = Math.max(lava.x, Math.min(lava.x + lava.w, px));
+        const d = Math.abs(px - clampedX);
+        if (d < minDist) minDist = d;
+      }
+      const hearRadius = 620;
+      const prox = minDist < hearRadius ? 1 - minDist / hearRadius : 0;
+      this.audio.updateLavaAmbience(this.shopOpen ? 0 : prox, dt);
+
+      if (this.player.hp > 0) {
+        const burned = resolvePlayerLavaCollision(this.player, this.map.lavaPools);
+        if (burned) {
+          this.audio.playLavaBurn();
+          this.hitstopTimer = 0.06;
+          this.trauma = Math.min(1, this.trauma + 0.65);
+          this.spawnBurst(this.player.x + this.player.w / 2, this.player.y + this.player.h, 16, '#ff7b00', 190);
+          this.emitHud(true);
+        }
+      }
+    } else {
+      this.audio.updateLavaAmbience(0, dt);
+    }
+
+    // Jumping piranhas & enchanted river water checks
+    if (this.piranhas.length > 0) {
+      const splashes = updatePiranhas(this.piranhas, this.worldTime);
+      for (const s of splashes) {
+        const dist = Math.abs(s.x - this.player.x);
+        if (dist < 760) {
+          this.spawnBurst(s.x, s.y, 7, '#a5f3fc', 135);
+          const falloff = Math.max(0.22, 1 - dist / 760);
+          this.audio.playSplash(falloff);
+        }
+      }
+      if (this.player.hp > 0 && resolvePlayerPiranhaCollision(this.player, this.piranhas)) {
+        this.audio.playPiranhaBite();
+        this.hitstopTimer = 0.055;
+        this.trauma = Math.min(1, this.trauma + 0.52);
+        this.spawnBurst(this.player.x + this.player.w / 2, this.player.y + 24, 14, '#fda4af', 180);
+        this.emitHud(true);
+      }
+    }
+
+    if (this.map.riverPools && this.map.riverPools.length > 0 && this.player.hp > 0) {
+      if (resolvePlayerRiverCollision(this.player, this.map.riverPools)) {
+        this.audio.playSplash(1.1);
+        this.hitstopTimer = 0.06;
+        this.trauma = Math.min(1, this.trauma + 0.55);
+        this.spawnBurst(this.player.x + this.player.w / 2, this.player.y + this.player.h, 16, '#67e8f9', 180);
+        this.emitHud(true);
+      }
+    }
+
+    // Chubby flightless dragon boss AI & 5-stomp combat
+    if (this.boss && this.boss.phase !== 'defeated') {
+      const bEvents = updateBoss(this.boss, this.player.x + this.player.w / 2, dt);
+      if (bEvents.roared) {
+        this.audio.playBossRoar();
+        this.trauma = Math.min(1, this.trauma + 0.35);
+      }
+      if (bEvents.slammed) {
+        this.audio.playStomp();
+        this.trauma = Math.min(1, this.trauma + 0.42);
+        this.spawnBurst(this.boss.x + this.boss.w / 2, this.boss.y + this.boss.h, 12, '#c8a88d', 150);
+      }
+
+      const bCol = resolvePlayerBossCollision(this.player, this.boss, this.blocks, prevBottom);
+      if (bCol === 'stomped') {
+        this.audio.playBossHit();
+        this.hitstopTimer = 0.07;
+        this.trauma = Math.min(1, this.trauma + 0.58);
+        const bx = this.boss.x + this.boss.w / 2;
+        const by = this.boss.y + 18;
+        this.spawnBurst(bx, by, 18, '#facc15', 220, 'star');
+        this.spawnFloatingText(bx, by - 24, `БУМ! ${this.boss.hp}/${this.boss.maxHp}`, '#fde047');
+        this.emitHud(true);
+      } else if (bCol === 'defeated') {
+        this.audio.playBossVictoryFanfare();
+        this.hitstopTimer = 0.12;
+        this.trauma = 1;
+        const bx = this.boss.x + this.boss.w / 2;
+        const by = this.boss.y + this.boss.h / 2;
+        this.spawnBurst(bx, by, 34, '#facc15', 290, 'star');
+        this.spawnBurst(bx, by, 24, '#ff6b1a', 240);
+        this.spawnBurst(bx, by, 18, '#6ee7b7', 220, 'star');
+        this.spawnFloatingText(bx, by - 58, 'ВЫХОД ОТКРЫТ! →', '#a7f3d0');
+        this.rewardDrops.push(...createBossRewardDrops(bx, by));
+        this.hearts.push({
+          id: 'boss-heart',
+          x: bx,
+          y: by - 24,
+          vx: 0,
+          vy: -320,
+          hover: false,
+          life: 30,
+          maxLife: 30,
+          grounded: false,
+          phase: 0,
+        });
+        this.emitHud(true);
+      } else if (bCol === 'hurt') {
+        this.audio.playHurt();
+        this.hitstopTimer = 0.06;
+        this.trauma = Math.min(1, this.trauma + 0.6);
+        this.spawnBurst(this.player.x + this.player.w / 2, this.player.y + 24, 14, '#fda4af', 180);
+        this.emitHud(true);
+      }
+    } else if (this.boss && this.boss.phase === 'defeated') {
+      updateBoss(this.boss, this.player.x + this.player.w / 2, dt);
+    }
+
+    const px = this.player.x + this.player.w / 2;
+    const py = this.player.y + this.player.h;
+
+    if (events.jumped) {
+      this.audio.playJump(false);
+      this.spawnBurst(px, py, 5, '#e8e0d0', 90);
+    }
+    if (events.doubleJumped) {
+      this.audio.playJump(true);
+      this.spawnBurst(px, py - 8, 8, character.palette.eyeStar, 120, 'star');
+    }
+    if (events.wallJumped) {
+      this.audio.playJump(true);
+      this.spawnBurst(px, py - 24, 6, '#f5efe6', 110);
+    }
+    if (events.dashed) {
+      this.audio.playDash();
+      this.spawnBurst(px, py - 24, 7, character.palette.furLight, 130);
+    }
+    if (events.landed && events.landSpeed > 260) {
+      this.spawnBurst(px, py, 5, '#dfd4c1', 85);
+    }
+    if (events.bounced) {
+      this.audio.playBounce();
+      this.trauma = Math.min(1, this.trauma + 0.28);
+      this.spawnBurst(px, py, 10, '#fef08a', 150, 'star');
+    }
+    if (events.crateHit) {
+      this.audio.playCoin();
+      this.spawnBurst(
+        events.crateHit.x + events.crateHit.w / 2,
+        events.crateHit.y,
+        10,
+        '#facc15',
+        165,
+        'star'
+      );
+      const bonus = events.crateHit.bonusCoins ?? 2;
+      this.spawnFloatingText(
+        events.crateHit.x + events.crateHit.w / 2,
+        events.crateHit.y - 12,
+        `+${bonus} монет`,
+        '#fde047'
+      );
+    } else if (events.coinsCollected > 0) {
+      this.audio.playCoin();
+      this.spawnBurst(px, py - 28, 6, '#fde047', 110, 'star');
+    }
+    if (events.enemyStomped) {
+      this.audio.playStomp();
+      this.hitstopTimer = 0.045;
+      this.trauma = Math.min(1, this.trauma + 0.34);
+      const ex = events.enemyStomped.x + events.enemyStomped.w / 2;
+      const ey = events.enemyStomped.y + events.enemyStomped.h / 2;
+      this.spawnBurst(ex, ey, 14, '#fffaf0', 175, 'star');
+      const bonus = 150 * Math.min(this.player.combo, 4);
+      this.spawnFloatingText(ex, ey - 16, `+${bonus}`, '#fef08a');
+
+      const dropped = maybeCreateHeartPickup(
+        events.enemyStomped,
+        `heart-${++this.heartCounter}`
+      );
+      if (dropped) {
+        this.hearts.push(dropped);
+        this.spawnBurst(ex, ey - 8, 8, '#fb7185', 110, 'star');
+      }
+    }
+
+    // Update & collect dropped heart pickups
+    updateHeartPickups(this.hearts, this.blocks, dt);
+    const heartRes = collectHeartPickups(this.player, this.hearts);
+    if (heartRes.collected > 0) {
+      this.audio.playHeartPickup();
+      this.spawnBurst(heartRes.lastX, heartRes.lastY, 12, '#fb7185', 145, 'star');
+      this.spawnFloatingText(
+        heartRes.lastX,
+        heartRes.lastY - 18,
+        heartRes.healed > 0 ? '+1 ❤' : `+${heartRes.bonusScore}`,
+        heartRes.healed > 0 ? '#fda4af' : '#fde047'
+      );
+    }
+
+    // Update & collect boss victory treasure drops
+    updateRewardDrops(this.rewardDrops, this.blocks, dt);
+    const rewardRes = collectRewardDrops(this.player, this.rewardDrops);
+    if (rewardRes.count > 0) {
+      this.audio.playGemPickup();
+      this.spawnBurst(
+        rewardRes.lastX,
+        rewardRes.lastY,
+        rewardRes.hadCrown ? 18 : 11,
+        rewardRes.hadCrown ? '#fde047' : '#67e8f9',
+        165,
+        'star'
+      );
+      this.spawnFloatingText(
+        rewardRes.lastX,
+        rewardRes.lastY - 18,
+        `+${rewardRes.score}`,
+        rewardRes.hadCrown ? '#fef08a' : '#a5f3fc'
+      );
+    }
+
+    if (events.checkpointActivated) {
+      this.audio.playCheckpoint();
+      this.spawnBurst(this.checkpoint.x, this.checkpoint.y - 60, 14, '#86efac', 165, 'star');
+      this.spawnFloatingText(this.checkpoint.x, this.checkpoint.y - 96, 'Чекпоинт!', '#bbf7d0');
+    }
+    if (events.playerHurt) {
+      this.audio.playHurt();
+      this.hitstopTimer = 0.055;
+      this.trauma = Math.min(1, this.trauma + 0.55);
+      this.spawnBurst(px, py - 28, 12, '#fda4af', 180);
+    }
+
+    // Keep adaptive lo-fi soundtrack synchronized with outdoor / castle / boss / forest state
+    this.syncMusicMode();
+
+    // Immediate discrete HUD push on key events
+    if (
+      events.coinsCollected > 0 ||
+      events.enemyStomped ||
+      heartRes.collected > 0 ||
+      rewardRes.count > 0 ||
+      events.playerHurt ||
+      events.checkpointActivated
+    ) {
+      this.emitHud(true);
+    }
+
+    // Silky critically-damped lookahead camera with subtle vertical follow
+    const viewWorldW = this.viewW / this.worldScale;
+    const speedRatio = Math.max(-1, Math.min(1, this.player.vx / PHYSICS.baseRunSpeed));
+    const desiredLook =
+      Math.abs(this.player.vx) > 25 ? speedRatio * 128 : this.player.facing * 68;
+    this.camLookAhead += (desiredLook - this.camLookAhead) * (1 - Math.exp(-3.4 * dt));
+
+    const maxCamX = Math.max(0, this.map.worldWidth - viewWorldW);
+    const targetCamX = Math.max(
+      0,
+      Math.min(maxCamX, this.player.x + this.player.w / 2 + this.camLookAhead - viewWorldW * 0.44)
+    );
+
+    // Critically-damped spring follow horizontally (eliminates harsh start/stop snaps)
+    const omegaX = 6.2;
+    const dx = targetCamX - this.camX;
+    if (Math.abs(dx) > 4 || Math.abs(this.camVx) > 2) {
+      const accelX = omegaX * omegaX * dx - 2 * omegaX * this.camVx;
+      this.camVx += accelX * dt;
+      this.camX += this.camVx * dt;
+      if (this.camX < 0) {
+        this.camX = 0;
+        this.camVx = 0;
+      } else if (this.camX > maxCamX) {
+        this.camX = maxCamX;
+        this.camVx = 0;
+      }
+    } else {
+      this.camVx *= 0.85;
+    }
+
+    // Gentle vertical follow on high jumps / super mushroom bounces
+    const targetCamY = Math.min(0, Math.max(-210, (this.player.y - 300) * 0.62));
+    const omegaY = 5.4;
+    const dy = targetCamY - this.camY;
+    const accelY = omegaY * omegaY * dy - 2 * omegaY * this.camVy;
+    this.camVy += accelY * dt;
+    this.camY += this.camVy * dt;
+    if (this.camY > 0) {
+      this.camY = 0;
+      this.camVy = 0;
+    }
+
+    // Outcome transitions — reach the finish flag past the Mystic Forest!
+    if (events.reachedGoal) {
+      this.player.score += Math.max(0, Math.round(900 - this.runElapsed * 6));
+      this.spawnBurst(this.map.goal.x, this.map.goal.y - 120, 28, '#facc15', 230, 'star');
+      this.spawnBurst(this.map.goal.x, this.map.goal.y - 120, 18, '#6ee7b7', 190, 'star');
+      this.finalizeOutcome('victory');
+    } else if (this.player.hp <= 0 && this.defeatDelayTimer <= 0) {
+      this.defeatDelayTimer = 0.48;
+      this.emitHud(true);
+    }
+  }
+
+  private finalizeOutcome(outcome: GameOutcome): void {
+    this.clearHeldInputs();
+    this.outcome = outcome;
+    if (outcome === 'victory') {
+      this.audio.playVictory();
+    } else {
+      this.audio.playDefeat();
+    }
+
+    if (this.player.score > this.bestScore) {
+      this.bestScore = this.player.score;
+      this.isNewBest = true;
+      this.saveBestScore(this.map.id, this.bestScore);
+    }
+
+    this.phase = 'gameover';
+    this.syncBodyState('gameover');
+    this.syncMusicMode();
+    this.audio.updateLavaAmbience(0, 0);
+    this.frozenSnapshot = this.buildHudSnapshot();
+    this.callbacks.onHudUpdate(this.frozenSnapshot);
+  }
+
+  private syncMusicMode(): void {
+    const biome = getBiomeBlendAtX(this.player.x);
+    const inCastle = biome.dungeon >= 0.5;
+    const inForest = biome.forest >= 0.5;
+    const bossActive = Boolean(this.boss && this.boss.active && this.boss.phase !== 'defeated');
+    this.audio.setMusicMode(selectMusicMode(this.phase, inCastle, bossActive, inForest));
+  }
+
+  private updateParticles(dt: number): void {
+    for (const p of this.particles) {
+      if (!p.active) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.active = false;
+        continue;
+      }
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    for (const ft of this.floatTexts) {
+      if (!ft.active) continue;
+      ft.life -= dt;
+      if (ft.life <= 0) {
+        ft.active = false;
+        continue;
+      }
+      ft.y += ft.vy * dt;
+    }
+  }
+
+  private buildHudSnapshot(): HudSnapshot {
+    const dashCd = PHYSICS.dashCooldown * (this.player.upgrades.dash_charm > 0 ? 0.7 : 1);
+    const dashCharge = Math.max(0, Math.min(1, 1 - this.player.dashCooldown / dashCd));
+    const biome = getBiomeBlendAtX(this.player.x);
+    const inCastle = biome.dungeon >= 0.5;
+    const bossActive = Boolean(this.boss && this.boss.active && this.boss.phase !== 'defeated');
+    return {
+      phase: this.phase,
+      outcome: this.outcome,
+      characterId: this.characterId,
+      mapId: this.map.id,
+      mapName: this.map.name,
+      biomeName: biome.name,
+      inCastle,
+      bossActive,
+      bossName: this.boss?.name ?? '',
+      bossHp: this.boss?.hp ?? 0,
+      bossMaxHp: this.boss?.maxHp ?? 0,
+      hp: this.player.hp,
+      maxHp: this.player.maxHp,
+      coins: this.player.coins,
+      gold: this.player.gold,
+      totalCoins: this.totalCoins,
+      upgrades: { ...this.player.upgrades },
+      nearbyMerchant: this.nearbyMerchant,
+      shopOpen: this.shopOpen,
+      score: Math.round(this.player.score),
+      bestScore: Math.round(this.bestScore),
+      elapsed: this.runElapsed,
+      progress: computeProgress(this.player.x, this.map.spawnX, this.map.goal.x),
+      dashReady: this.player.dashCooldown <= 0,
+      dashCharge,
+      muted: this.audio.muted,
+      damageTaken: this.player.damageTaken,
+      stomps: this.player.stomps,
+      checkpointReached: this.player.checkpointReached,
+      isNewBest: this.isNewBest,
+    };
+  }
+
+  private emitHud(force: boolean): void {
+    if (this.phase === 'gameover' && this.frozenSnapshot && !force) {
+      this.callbacks.onHudUpdate(this.frozenSnapshot);
+      return;
+    }
+    this.callbacks.onHudUpdate(this.buildHudSnapshot());
+  }
+
+  private render(): void {
+    const ctx = this.ctx;
+    const w = this.viewW;
+    const h = this.viewH;
+
+    const dayNight = getDayNightState(this.phase === 'title' ? 0 : this.runElapsed);
+    const biome = getBiomeBlendAtX(this.phase === 'title' ? 0 : this.camX + (this.viewW / this.worldScale) * 0.4);
+
+    // 1. Sky & parallax hills with smooth regional biome landmarks (screen-space)
+    drawSkyAndParallax(ctx, w, h, this.camX, this.worldTime, this.map, dayNight, biome);
+
+    // Subtle sunlit pollen motes by day / glowing fireflies by night (fade out inside castle)
+    if (biome.dungeon < 0.95) {
+      ctx.save();
+      ctx.globalAlpha = 1 - biome.dungeon;
+      const isNight = dayNight.nightFactor > 0.4;
+      ctx.fillStyle = isNight
+        ? `rgba(254, 240, 138, ${0.45 + 0.35 * Math.sin(this.worldTime * 4)})`
+        : 'rgba(255, 251, 224, 0.55)';
+      for (let i = 0; i < 16; i++) {
+        const mx = (((i * 197 + this.worldTime * (12 + (i % 4) * 4) - this.camX * 0.32) % (w + 40)) + (w + 40)) % (w + 40) - 20;
+        const my = (((i * 89 - this.worldTime * (7 + (i % 3) * 3)) % (h * 0.78)) + h * 0.78) % (h * 0.78) + 28;
+        const mr = (isNight ? 2.1 : 1.6) + (i % 3) * 0.85;
+        ctx.beginPath();
+        ctx.arc(mx, my, mr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 1b. Dark fantasy castle interior smoothly cross-fading over outdoor sky
+    if (biome.dungeon > 0.01) {
+      drawCastleInteriorBg(
+        ctx,
+        w,
+        h,
+        this.camX,
+        this.worldTime,
+        biome.dungeon,
+        biome.tower,
+        biome.forge
+      );
+    }
+
+    // 1c. Enchanted Mystic Forest twilight backdrop past the castle exit
+    if (biome.forest > 0.01) {
+      drawMysticForestBg(ctx, w, h, this.camX, this.worldTime, biome.forest);
+    }
+
+    // 2. World transform anchored cleanly to bottom of viewport so ground sits consistently
+    const shakeAmt = this.trauma * this.trauma * 10;
+    const shakeX = shakeAmt * (Math.random() * 2 - 1);
+    const shakeY = shakeAmt * (Math.random() * 2 - 1);
+    const isNarrowMobile = this.viewW < 768 && this.phase === 'playing';
+    const mobileLift = isNarrowMobile ? Math.min(68, this.viewH * 0.085) : 0;
+    const verticalOffset = h - this.map.worldHeight * this.worldScale + 48 * this.worldScale - mobileLift;
+    const viewWorldW = w / this.worldScale;
+    const visLeft = this.camX - 200;
+    const visRight = this.camX + viewWorldW + 200;
+
+    ctx.save();
+    ctx.translate(shakeX, verticalOffset + shakeY);
+    ctx.scale(this.worldScale, this.worldScale);
+    ctx.translate(-this.camX, -this.camY);
+
+    // Decor behind platforms (culled strictly to camera viewport)
+    const visibleDecor = this.map.decor.filter((d) => d.x >= visLeft - 140 && d.x <= visRight + 140);
+    if (visibleDecor.length > 0) {
+      drawDecor(ctx, visibleDecor, this.worldTime);
+    }
+
+    // Castle entrance solid wall facade first, then interior banners, torches, portcullis & exit gate
+    if (this.map.castle && this.map.castle.arenaEndX + 260 >= visLeft && this.map.castle.gateX - 220 <= visRight) {
+      const arenaLocked = Boolean(this.boss && this.boss.active && this.boss.phase !== 'defeated');
+      drawCastleGate(
+        ctx,
+        this.map.castle.gateX,
+        this.map.castle.floorY,
+        this.worldTime,
+        this.map.castle.arenaEndX + 180,
+        Math.min(1, biome.dungeon + biome.forest)
+      );
+      drawCastleProps(ctx, this.map.castle, this.worldTime, arenaLocked);
+      drawCastleExitGate(
+        ctx,
+        this.map.castle.arenaEndX,
+        this.map.castle.floorY,
+        this.worldTime,
+        this.exitGateOpen
+      );
+    }
+
+    // Checkpoints & finish flag (culled to camera viewport)
+    for (const cp of [
+      this.checkpoint,
+      this.secondCheckpoint,
+      this.thirdCheckpoint,
+      this.fourthCheckpoint,
+      this.fifthCheckpoint,
+      this.sixthCheckpoint,
+    ]) {
+      if (cp && cp.x >= visLeft && cp.x <= visRight) {
+        drawCheckpoint(ctx, cp, this.worldTime);
+      }
+    }
+    if (this.map.goal.x >= visLeft && this.map.goal.x <= visRight) {
+      drawGoalFlag(ctx, this.map.goal, this.worldTime);
+    }
+
+    // Biome-transition merchant stalls (friendly NPC upgrades)
+    if (this.map.merchants) {
+      for (const m of this.map.merchants) {
+        if (m.x >= visLeft && m.x <= visRight) {
+          drawMerchantStall(ctx, m, this.worldTime, this.nearbyMerchant?.id === m.id);
+        }
+      }
+    }
+
+    // Glowing molten lava pools beneath castle bridges
+    if (this.map.lavaPools) {
+      for (const lava of this.map.lavaPools) {
+        if (lava.x + lava.w >= visLeft && lava.x <= visRight) {
+          drawLavaPool(ctx, lava, this.worldTime);
+        }
+      }
+    }
+
+    // Enchanted emerald rivers & jumping piranhas in expanded Mystic Forest
+    if (this.map.riverPools) {
+      for (const river of this.map.riverPools) {
+        if (river.x + river.w >= visLeft && river.x <= visRight) {
+          drawRiverPool(ctx, river, this.worldTime);
+        }
+      }
+    }
+    for (const pir of this.piranhas) {
+      if (pir.x >= visLeft && pir.x <= visRight) {
+        drawPiranha(ctx, pir, this.worldTime);
+      }
+    }
+
+    // Blocks (culled)
+    for (const b of this.blocks) {
+      if (b.x + b.w >= visLeft && b.x <= visRight) {
+        drawBlock(ctx, b, this.map, this.worldTime);
+      }
+    }
+
+    // Moving platforms (culled)
+    for (const p of this.platforms) {
+      if (p.x + p.w >= visLeft && p.x <= visRight) {
+        drawMovingPlatform(ctx, p);
+      }
+    }
+
+    // Coins (culled)
+    for (const c of this.coins) {
+      if (!c.collected && c.x >= visLeft && c.x <= visRight) {
+        drawCoin(ctx, c, this.worldTime);
+      }
+    }
+
+    // Chubby flightless dragon boss
+    if (this.boss && this.boss.x + this.boss.w >= visLeft && this.boss.x <= visRight) {
+      drawDragonBoss(ctx, this.boss, this.worldTime);
+    }
+
+    // Rare heart drops from defeated enemies (and guaranteed boss reward heart)
+    for (const hp of this.hearts) {
+      if (hp.x >= visLeft && hp.x <= visRight) {
+        drawHeartPickup(ctx, hp, this.worldTime);
+      }
+    }
+
+    // Boss victory treasure gems & golden crown
+    for (const r of this.rewardDrops) {
+      if (r.x >= visLeft && r.x <= visRight) {
+        drawRewardDrop(ctx, r, this.worldTime);
+      }
+    }
+
+    // Enemies (culled)
+    for (const e of this.enemies) {
+      if (e.x + e.w >= visLeft && e.x <= visRight) {
+        drawEnemy(ctx, e, this.worldTime);
+      }
+    }
+
+    // Magical fluttering forest butterflies (strictly culled to visible screen!)
+    drawForestButterfliesWorld(ctx, 17280, this.map.worldWidth - 80, 560, this.worldTime, visLeft, visRight);
+
+    // Soft warm glow behind Labubu during night, inside dark castle, or in twilight forest
+    const glowStrength = Math.max(dayNight.nightFactor, biome.dungeon * 0.9, biome.forest * 0.72);
+    if (glowStrength > 0.25) {
+      const gx = this.player.x + this.player.w / 2;
+      const gy = this.player.y + this.player.h * 0.45;
+      const pGlow = ctx.createRadialGradient(gx, gy, 12, gx, gy, 122);
+      pGlow.addColorStop(0, `rgba(255, 232, 180, ${glowStrength * 0.36})`);
+      pGlow.addColorStop(1, 'rgba(255, 232, 180, 0)');
+      ctx.fillStyle = pGlow;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 122, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Grounded contact shadow beneath Labubu
+    if (this.player.grounded) {
+      ctx.fillStyle = 'rgba(45, 31, 24, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(
+        this.player.x + this.player.w / 2,
+        this.player.y + this.player.h + 1,
+        18 * this.player.scaleX,
+        5,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+    }
+
+    // Selected Labubu player character
+    const character = getCharacterById(this.characterId);
+    const invulnFlicker =
+      this.player.invulnTimer > 0 && Math.floor(this.player.invulnTimer * 14) % 2 === 0;
+    if (!invulnFlicker) {
+      drawLabubu(
+        ctx,
+        this.player.x + this.player.w / 2,
+        this.player.y + this.player.h,
+        0.94,
+        {
+          palette: character.palette,
+          mood: this.player.mood,
+          facing: this.player.facing,
+          runCycle: this.player.runCycle,
+          earLag: this.player.earLag,
+          medalSwing: this.player.medalSwing,
+          scaleX: this.player.scaleX,
+          scaleY: this.player.scaleY,
+          blinking: this.player.blinkTimer < 0,
+          hitFlash: this.player.hitFlashTimer > 0,
+          idleTime: this.worldTime,
+        }
+      );
+    }
+
+    // Pooled particles
+    for (const p of this.particles) {
+      if (!p.active) continue;
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      if (p.shape === 'star') {
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const r = i % 2 === 0 ? p.size * 1.4 : p.size * 0.5;
+          const a = (i * Math.PI) / 4;
+          if (i === 0) ctx.moveTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+          else ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating score popups
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 18px Rubik, system-ui, sans-serif';
+    for (const ft of this.floatTexts) {
+      if (!ft.active) continue;
+      const alpha = Math.max(0, Math.min(1, (ft.life / ft.maxLife) * 1.3));
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#2d1f18';
+      ctx.lineWidth = 4;
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+
+    // Subtle atmospheric twilight/night tint over the outdoor daytime world only
+    const tintFactor = dayNight.nightFactor * (1 - biome.dungeon) * (1 - biome.forest);
+    if (tintFactor > 0.05) {
+      ctx.fillStyle = `rgba(12, 24, 52, ${tintFactor * 0.24})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+}
