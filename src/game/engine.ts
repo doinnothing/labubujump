@@ -3,8 +3,10 @@ import { getBiomeBlendAtX } from './biomes';
 import {
   createBossState,
   resolvePlayerBossCollision,
+  resolvePlayerDiamondCollision,
   resolvePlayerLavaCollision,
   updateBoss,
+  updateDiamondProjectiles,
 } from './boss';
 import { getCharacterById } from './characters';
 import { getDayNightState } from './dayNight';
@@ -21,6 +23,13 @@ import {
   drawMysticForestBg,
   drawRewardDrop,
 } from './drawForest';
+import {
+  drawDiamondProjectile,
+  drawMinesBg,
+  drawMinesEntranceShaft,
+  drawMinesExitGate,
+  drawOreGolemBoss,
+} from './drawMines';
 import {
   drawMerchantStall,
   drawPiranha,
@@ -48,6 +57,7 @@ import {
   createBossRewardDrops,
   createInitialPlayer,
   maybeCreateHeartPickup,
+  revivePlayerAtCheckpoint,
   stepPlayer,
   updateEnemies,
   updateHeartPickups,
@@ -70,6 +80,7 @@ import type {
   BossState,
   Checkpoint,
   Coin,
+  DiamondProjectile,
   Enemy,
   GameOutcome,
   GamePhase,
@@ -133,6 +144,7 @@ export class LabubuGameEngine {
   private runElapsed = 0;
   private hitstopTimer = 0;
   private defeatDelayTimer = 0;
+  private reviveUsed = false;
   private trauma = 0;
   private hudEmitAccum = 0;
 
@@ -148,6 +160,7 @@ export class LabubuGameEngine {
   private phase: GamePhase = 'title';
   private outcome: GameOutcome = 'none';
   private characterId: LabubuId = 'cocoa';
+  private startingHp: 3 | 5 | 7 = 3;
   private map: MapDefinition = getMapById('sunny-meadow');
 
   private blocks: Block[] = [];
@@ -163,9 +176,16 @@ export class LabubuGameEngine {
   private fourthCheckpoint: Checkpoint | null = null;
   private fifthCheckpoint: Checkpoint | null = null;
   private sixthCheckpoint: Checkpoint | null = null;
+  private seventhCheckpoint: Checkpoint | null = null;
+  private eighthCheckpoint: Checkpoint | null = null;
+  private ninthCheckpoint: Checkpoint | null = null;
   private piranhas: PiranhaState[] = [];
   private boss: BossState | null = null;
+  private minesBoss: BossState | null = null;
+  private diamondProjectiles: DiamondProjectile[] = [];
+  private diamondSeq = 0;
   private exitGateOpen = 0;
+  private minesExitOpen = 0;
   private shopOpen = false;
   private nearbyMerchant: MerchantDef | null = null;
   private totalCoins = 0;
@@ -360,6 +380,20 @@ export class LabubuGameEngine {
           }
           this.exitGateOpen = 1;
           this.warpPlayer(30120, 560 - PHYSICS.playerH);
+        } else if (warp === 'mines') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(31380, 448 - PHYSICS.playerH);
+        } else if (warp === 'mines-boss') {
+          if (this.boss) {
+            this.boss.hp = 0;
+            this.boss.phase = 'defeated';
+          }
+          this.exitGateOpen = 1;
+          this.warpPlayer(43020, 560 - PHYSICS.playerH);
         }
         this.syncMusicMode();
       }
@@ -397,6 +431,20 @@ export class LabubuGameEngine {
 
   public setCharacter(id: LabubuId): void {
     this.characterId = id;
+    this.emitHud(true);
+  }
+
+  public setStartingHp(hp: 3 | 5 | 7): void {
+    this.startingHp = hp;
+    try {
+      localStorage.setItem('labubu-parkour:starting-hp', String(hp));
+    } catch {
+      // Ignore storage quota errors
+    }
+    if (this.phase === 'title') {
+      this.player.maxHp = hp;
+      this.player.hp = hp;
+    }
     this.emitHud(true);
   }
 
@@ -447,6 +495,61 @@ export class LabubuGameEngine {
     this.phase = 'playing';
     this.syncBodyState('playing');
     this.syncMusicMode();
+    this.canvas.focus({ preventScroll: true });
+    this.emitHud(true);
+  }
+
+  public reviveGame(): void {
+    if (this.phase !== 'gameover' || this.outcome !== 'defeat' || this.reviveUsed) return;
+    this.reviveUsed = true;
+    this.audio.unlock();
+
+    revivePlayerAtCheckpoint(this.player);
+
+    const resetUndefeatedBoss = (b: BossState | null) => {
+      if (!b || b.phase === 'defeated' || !b.active) return;
+      b.active = false;
+      b.phase = 'dormant';
+      b.phaseTimer = 0;
+      b.vx = 0;
+      b.vy = 0;
+      b.y = b.baseY;
+      b.grounded = true;
+      b.invulnTimer = 0;
+      b.hitFlash = 0;
+    };
+    resetUndefeatedBoss(this.boss);
+    resetUndefeatedBoss(this.minesBoss);
+    this.diamondProjectiles = [];
+
+    this.clearHeldInputs();
+    this.outcome = 'none';
+    this.frozenSnapshot = null;
+    this.defeatDelayTimer = 0;
+    this.hitstopTimer = 0;
+    this.trauma = 0;
+
+    const viewWorldW = this.viewW / Math.max(0.5, this.worldScale);
+    const maxCamX = Math.max(0, this.map.worldWidth - viewWorldW);
+    this.camX = Math.max(0, Math.min(maxCamX, this.player.x - viewWorldW * 0.42));
+    this.camY = 0;
+    this.camVx = 0;
+    this.camVy = 0;
+
+    this.phase = 'playing';
+    this.syncBodyState('playing');
+    this.syncMusicMode();
+
+    const cx = this.player.x + this.player.w / 2;
+    const cy = this.player.y + this.player.h / 2;
+    this.spawnBurst(cx, cy, 18, '#facc15', 220, 'star');
+    this.spawnBurst(cx, cy, 12, '#fb7185', 160, 'star');
+    this.spawnFloatingText(cx, this.player.y - 16, 'Возрождение!', '#fef08a');
+    this.audio.playRevive();
+
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     this.canvas.focus({ preventScroll: true });
     this.emitHud(true);
   }
@@ -562,7 +665,7 @@ export class LabubuGameEngine {
       koVy: 0,
       dir: -1,
       telegraphTimer: 0,
-      grounded: e.kind !== 'wasp' && e.kind !== 'wisp',
+      grounded: e.kind !== 'wasp' && e.kind !== 'wisp' && e.kind !== 'bat',
       hitFlash: 0,
     }));
     this.checkpoint = {
@@ -584,16 +687,39 @@ export class LabubuGameEngine {
     this.sixthCheckpoint = this.map.sixthCheckpoint
       ? { ...this.map.sixthCheckpoint, activated: false }
       : null;
+    this.seventhCheckpoint = this.map.seventhCheckpoint
+      ? { ...this.map.seventhCheckpoint, activated: false }
+      : null;
+    this.eighthCheckpoint = this.map.eighthCheckpoint
+      ? { ...this.map.eighthCheckpoint, activated: false }
+      : null;
+    this.ninthCheckpoint = this.map.ninthCheckpoint
+      ? { ...this.map.ninthCheckpoint, activated: false }
+      : null;
     this.piranhas = createPiranhaStates(this.map.piranhas ?? []);
     this.boss = this.map.boss ? createBossState(this.map.boss) : null;
+    this.minesBoss = this.map.minesBoss ? createBossState(this.map.minesBoss) : null;
+    this.diamondProjectiles = [];
+    this.diamondSeq = 0;
     this.exitGateOpen = 0;
+    this.minesExitOpen = 0;
     this.shopOpen = false;
     this.nearbyMerchant = null;
+    this.reviveUsed = false;
 
     const crateCoins = this.blocks.reduce((sum, b) => sum + (b.kind === 'crate' ? b.bonusCoins ?? 2 : 0), 0);
     this.totalCoins = this.coins.length + crateCoins;
 
-    this.player = createInitialPlayer(this.map.spawnX, this.map.spawnY);
+    try {
+      const savedHp = Number(localStorage.getItem('labubu-parkour:starting-hp'));
+      if (savedHp === 3 || savedHp === 5 || savedHp === 7) {
+        this.startingHp = savedHp;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    this.player = createInitialPlayer(this.map.spawnX, this.map.spawnY, this.startingHp);
     // Reset pools
     for (const p of this.particles) p.active = false;
     for (const ft of this.floatTexts) ft.active = false;
@@ -635,10 +761,12 @@ export class LabubuGameEngine {
     this.canvas.height = Math.round(this.viewH * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Keep both vertical framing and horizontal lookahead comfortable on portrait & landscape phones
-    const scaleByH = this.viewH / 680;
-    const scaleByW = this.viewW < 680 ? this.viewW / 600 : 1.22;
-    this.worldScale = Math.max(0.56, Math.min(1.22, scaleByH, scaleByW));
+    // Increase framing scale noticeably on portrait & landscape phones while keeping desktop untouched
+    const isPhonePortrait = this.viewW < 680;
+    const isPhoneLandscape = this.viewH < 540 && this.viewW >= 680;
+    const scaleByH = isPhoneLandscape ? this.viewH / 465 : this.viewH / 680;
+    const scaleByW = isPhonePortrait ? this.viewW / 420 : 1.22;
+    this.worldScale = Math.max(0.76, Math.min(1.22, scaleByH, scaleByW));
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
@@ -662,7 +790,11 @@ export class LabubuGameEngine {
 
     if (this.phase === 'gameover') {
       if ((code === 'Enter' || code === 'Space') && !e.repeat) {
-        this.startGame();
+        if (this.outcome === 'defeat' && !this.reviveUsed) {
+          this.reviveGame();
+        } else {
+          this.startGame();
+        }
       }
       return;
     }
@@ -903,13 +1035,36 @@ export class LabubuGameEngine {
       }
     }
 
-    // Castle entrance, Shadow Tower, Mystic Forest, Ruins & Whispering Thicket checkpoints
+    // Keep player inside the Ore Golem arena while the boss fight is active; open barrier after defeat
+    if (this.minesBoss && this.map.minesArena) {
+      if (this.minesBoss.phase !== 'defeated') {
+        const rightLockX = this.map.minesArena.arenaEndX - this.player.w - 4;
+        if (this.player.x > rightLockX) {
+          this.player.x = rightLockX;
+          if (this.player.vx > 0) this.player.vx = 0;
+        }
+        if (this.minesBoss.active) {
+          const lockX = this.map.minesArena.arenaStartX + 12;
+          if (this.player.x < lockX) {
+            this.player.x = lockX;
+            if (this.player.vx < 0) this.player.vx = 0;
+          }
+        }
+      } else if (this.minesExitOpen < 1) {
+        this.minesExitOpen = Math.min(1, this.minesExitOpen + dt * 0.9);
+      }
+    }
+
+    // Castle entrance, Shadow Tower, Mystic Forest, Ruins, Whispering Thicket & Mines checkpoints
     for (const [cp, label] of [
       [this.secondCheckpoint, 'Замок!'],
       [this.thirdCheckpoint, 'Башня!'],
       [this.fourthCheckpoint, 'Лес!'],
       [this.fifthCheckpoint, 'Руины!'],
       [this.sixthCheckpoint, 'Чаща!'],
+      [this.seventhCheckpoint, 'Шахты!'],
+      [this.eighthCheckpoint, 'Гроты!'],
+      [this.ninthCheckpoint, 'Копи!'],
     ] as const) {
       if (cp && !cp.activated) {
         const pcx = this.player.x + this.player.w / 2;
@@ -921,8 +1076,11 @@ export class LabubuGameEngine {
           this.player.score += 250;
           this.audio.playCheckpoint();
           const isForestCp = label === 'Лес!' || label === 'Руины!' || label === 'Чаща!';
-          this.spawnBurst(cp.x, cp.y - 60, 14, isForestCp ? '#6ee7b7' : '#fde047', 165, 'star');
-          this.spawnFloatingText(cp.x, cp.y - 96, label, isForestCp ? '#a7f3d0' : '#fef08a');
+          const isMineCp = label === 'Шахты!' || label === 'Гроты!' || label === 'Копи!';
+          const burstColor = isMineCp ? '#67e8f9' : isForestCp ? '#6ee7b7' : '#fde047';
+          const textColor = isMineCp ? '#cffafe' : isForestCp ? '#a7f3d0' : '#fef08a';
+          this.spawnBurst(cp.x, cp.y - 60, 14, burstColor, 165, 'star');
+          this.spawnFloatingText(cp.x, cp.y - 96, label, textColor);
           this.emitHud(true);
         }
       }
@@ -1041,6 +1199,126 @@ export class LabubuGameEngine {
       }
     } else if (this.boss && this.boss.phase === 'defeated') {
       updateBoss(this.boss, this.player.x + this.player.w / 2, dt);
+    }
+
+    // Ore Golem boss AI & 8-stomp combat with dodgable diamond projectiles
+    if (this.minesBoss && this.minesBoss.phase !== 'defeated') {
+      const mEvents = updateBoss(this.minesBoss, this.player.x + this.player.w / 2, dt, {
+        isRanged: true,
+        playerCenterY: this.player.y + this.player.h / 2,
+      });
+      if (mEvents.roared) {
+        this.audio.playBossRoar();
+        this.trauma = Math.min(1, this.trauma + 0.38);
+      }
+      if (mEvents.slammed) {
+        this.audio.playStomp();
+        this.trauma = Math.min(1, this.trauma + 0.48);
+        this.spawnBurst(this.minesBoss.x + this.minesBoss.w / 2, this.minesBoss.y + this.minesBoss.h, 14, '#c084fc', 165);
+      }
+      if (mEvents.shotDiamonds.length > 0) {
+        this.audio.playCrystalShot();
+        const originBaseX = this.minesBoss.x + this.minesBoss.w / 2;
+        const originBaseY = this.minesBoss.y;
+        for (const spec of mEvents.shotDiamonds) {
+          this.diamondSeq += 1;
+          const sz = 24;
+          const sx = originBaseX + spec.offsetX - sz / 2;
+          const sy = originBaseY + spec.offsetY - sz / 2;
+          this.diamondProjectiles.push({
+            id: `dm-${this.diamondSeq}`,
+            x: sx,
+            y: sy,
+            w: sz,
+            h: sz,
+            vx: spec.vx,
+            vy: spec.vy,
+            angle: 0,
+            spin: spec.vx >= 0 ? 7.2 : -7.2,
+            life: 4.5,
+            color: spec.color,
+          });
+          this.spawnBurst(
+            sx + sz / 2,
+            sy + sz / 2,
+            5,
+            spec.color === 'cyan' ? '#67e8f9' : '#c084fc',
+            120,
+            'star'
+          );
+        }
+      }
+
+      const mCol = resolvePlayerBossCollision(this.player, this.minesBoss, this.blocks, prevBottom);
+      if (mCol === 'stomped') {
+        this.audio.playBossHit();
+        this.hitstopTimer = 0.07;
+        this.trauma = Math.min(1, this.trauma + 0.62);
+        const bx = this.minesBoss.x + this.minesBoss.w / 2;
+        const by = this.minesBoss.y + 18;
+        this.spawnBurst(bx, by, 20, '#67e8f9', 235, 'star');
+        this.spawnBurst(bx, by, 10, '#c084fc', 190);
+        this.spawnFloatingText(bx, by - 26, `ХРУСТ! ${this.minesBoss.hp}/${this.minesBoss.maxHp}`, '#a5f3fc');
+        this.emitHud(true);
+      } else if (mCol === 'defeated') {
+        this.audio.playBossVictoryFanfare();
+        this.hitstopTimer = 0.14;
+        this.trauma = 1;
+        // Shatter any remaining diamond shards into celebratory sparkles
+        for (const dp of this.diamondProjectiles) {
+          this.spawnBurst(dp.x + dp.w / 2, dp.y + dp.h / 2, 6, '#67e8f9', 150, 'star');
+        }
+        this.diamondProjectiles = [];
+        const bx = this.minesBoss.x + this.minesBoss.w / 2;
+        const by = this.minesBoss.y + this.minesBoss.h / 2;
+        this.spawnBurst(bx, by, 38, '#67e8f9', 310, 'star');
+        this.spawnBurst(bx, by, 28, '#c084fc', 260, 'star');
+        this.spawnBurst(bx, by, 22, '#facc15', 220);
+        this.spawnFloatingText(bx, by - 62, 'ФИНИШ ОТКРЫТ! →', '#cffafe');
+        this.rewardDrops.push(...createBossRewardDrops(bx, by));
+        this.hearts.push({
+          id: 'mines-boss-heart',
+          x: bx,
+          y: by - 24,
+          vx: 0,
+          vy: -320,
+          hover: false,
+          life: 30,
+          maxLife: 30,
+          grounded: false,
+          phase: 0,
+        });
+        this.emitHud(true);
+      } else if (mCol === 'hurt') {
+        this.audio.playHurt();
+        this.hitstopTimer = 0.06;
+        this.trauma = Math.min(1, this.trauma + 0.6);
+        this.spawnBurst(this.player.x + this.player.w / 2, this.player.y + 24, 14, '#e879f9', 180);
+        this.emitHud(true);
+      }
+    } else if (this.minesBoss && this.minesBoss.phase === 'defeated') {
+      updateBoss(this.minesBoss, this.player.x + this.player.w / 2, dt);
+    }
+
+    // Update & collide Ore Golem's flying diamond shards
+    if (this.diamondProjectiles.length > 0 && this.map.minesArena) {
+      const ma = this.map.minesArena;
+      updateDiamondProjectiles(this.diamondProjectiles, ma.arenaStartX, ma.arenaEndX, ma.floorY, dt);
+      const hitShard = resolvePlayerDiamondCollision(this.player, this.diamondProjectiles);
+      if (hitShard) {
+        this.audio.playHurt();
+        this.hitstopTimer = 0.055;
+        this.trauma = Math.min(1, this.trauma + 0.52);
+        this.spawnBurst(
+          hitShard.x + hitShard.w / 2,
+          hitShard.y + hitShard.h / 2,
+          14,
+          hitShard.color === 'cyan' ? '#67e8f9' : '#e879f9',
+          200,
+          'star'
+        );
+        this.emitHud(true);
+      }
     }
 
     const px = this.player.x + this.player.w / 2;
@@ -1251,12 +1529,23 @@ export class LabubuGameEngine {
     this.callbacks.onHudUpdate(this.frozenSnapshot);
   }
 
+  private getActiveBoss(): BossState | null {
+    if (this.minesBoss && this.minesBoss.active && this.minesBoss.phase !== 'defeated') {
+      return this.minesBoss;
+    }
+    if (this.boss && this.boss.active && this.boss.phase !== 'defeated') {
+      return this.boss;
+    }
+    return null;
+  }
+
   private syncMusicMode(): void {
     const biome = getBiomeBlendAtX(this.player.x);
     const inCastle = biome.dungeon >= 0.5;
     const inForest = biome.forest >= 0.5;
-    const bossActive = Boolean(this.boss && this.boss.active && this.boss.phase !== 'defeated');
-    this.audio.setMusicMode(selectMusicMode(this.phase, inCastle, bossActive, inForest));
+    const inMines = biome.mines >= 0.5;
+    const bossActive = Boolean(this.getActiveBoss());
+    this.audio.setMusicMode(selectMusicMode(this.phase, inCastle, bossActive, inForest, inMines));
   }
 
   private updateParticles(dt: number): void {
@@ -1288,7 +1577,8 @@ export class LabubuGameEngine {
     const dashCharge = Math.max(0, Math.min(1, 1 - this.player.dashCooldown / dashCd));
     const biome = getBiomeBlendAtX(this.player.x);
     const inCastle = biome.dungeon >= 0.5;
-    const bossActive = Boolean(this.boss && this.boss.active && this.boss.phase !== 'defeated');
+    const activeBoss = this.getActiveBoss();
+    const bossActive = Boolean(activeBoss);
     return {
       phase: this.phase,
       outcome: this.outcome,
@@ -1298,11 +1588,12 @@ export class LabubuGameEngine {
       biomeName: biome.name,
       inCastle,
       bossActive,
-      bossName: this.boss?.name ?? '',
-      bossHp: this.boss?.hp ?? 0,
-      bossMaxHp: this.boss?.maxHp ?? 0,
+      bossName: activeBoss?.name ?? '',
+      bossHp: activeBoss?.hp ?? 0,
+      bossMaxHp: activeBoss?.maxHp ?? 0,
       hp: this.player.hp,
       maxHp: this.player.maxHp,
+      startingHp: this.startingHp,
       coins: this.player.coins,
       gold: this.player.gold,
       totalCoins: this.totalCoins,
@@ -1320,6 +1611,8 @@ export class LabubuGameEngine {
       stomps: this.player.stomps,
       checkpointReached: this.player.checkpointReached,
       isNewBest: this.isNewBest,
+      canRevive: !this.reviveUsed,
+      reviveUsed: this.reviveUsed,
     };
   }
 
@@ -1380,6 +1673,11 @@ export class LabubuGameEngine {
       drawMysticForestBg(ctx, w, h, this.camX, this.worldTime, biome.forest);
     }
 
+    // 1d. Moody dark-violet Mines backdrop with cached diamond & ore veins
+    if (biome.mines > 0.01) {
+      drawMinesBg(ctx, w, h, this.camX, this.worldTime, biome.mines);
+    }
+
     // 2. World transform anchored cleanly to bottom of viewport so ground sits consistently
     const shakeAmt = this.trauma * this.trauma * 10;
     const shakeX = shakeAmt * (Math.random() * 2 - 1);
@@ -1423,6 +1721,17 @@ export class LabubuGameEngine {
       );
     }
 
+    // Mines timber shaft entrance & Ore Golem amethyst exit barrier
+    if (this.map.minesArena) {
+      const ma = this.map.minesArena;
+      if (ma.descentEndX + 260 >= visLeft && ma.descentStartX - 120 <= visRight) {
+        drawMinesEntranceShaft(ctx, ma.descentStartX, ma.descentEndX, ma.floorY, this.worldTime);
+      }
+      if (ma.arenaEndX + 100 >= visLeft && ma.arenaEndX - 100 <= visRight) {
+        drawMinesExitGate(ctx, ma.arenaEndX, ma.floorY, this.worldTime, this.minesExitOpen);
+      }
+    }
+
     // Checkpoints & finish flag (culled to camera viewport)
     for (const cp of [
       this.checkpoint,
@@ -1431,6 +1740,9 @@ export class LabubuGameEngine {
       this.fourthCheckpoint,
       this.fifthCheckpoint,
       this.sixthCheckpoint,
+      this.seventhCheckpoint,
+      this.eighthCheckpoint,
+      this.ninthCheckpoint,
     ]) {
       if (cp && cp.x >= visLeft && cp.x <= visRight) {
         drawCheckpoint(ctx, cp, this.worldTime);
@@ -1498,6 +1810,18 @@ export class LabubuGameEngine {
       drawDragonBoss(ctx, this.boss, this.worldTime);
     }
 
+    // Monumental 8-HP Ore Golem boss in deep Mines chamber
+    if (this.minesBoss && this.minesBoss.x + this.minesBoss.w >= visLeft && this.minesBoss.x <= visRight) {
+      drawOreGolemBoss(ctx, this.minesBoss, this.worldTime);
+    }
+
+    // Glowing spinning diamond projectiles fired by Ore Golem
+    for (const dp of this.diamondProjectiles) {
+      if (dp.x + dp.w >= visLeft && dp.x <= visRight) {
+        drawDiamondProjectile(ctx, dp, this.worldTime);
+      }
+    }
+
     // Rare heart drops from defeated enemies (and guaranteed boss reward heart)
     for (const hp of this.hearts) {
       if (hp.x >= visLeft && hp.x <= visRight) {
@@ -1519,11 +1843,16 @@ export class LabubuGameEngine {
       }
     }
 
-    // Magical fluttering forest butterflies (strictly culled to visible screen!)
-    drawForestButterfliesWorld(ctx, 17280, this.map.worldWidth - 80, 560, this.worldTime, visLeft, visRight);
+    // Magical fluttering forest butterflies (strictly culled to visible screen & Mystic Forest range!)
+    drawForestButterfliesWorld(ctx, 17280, 31480, 560, this.worldTime, visLeft, visRight);
 
-    // Soft warm glow behind Labubu during night, inside dark castle, or in twilight forest
-    const glowStrength = Math.max(dayNight.nightFactor, biome.dungeon * 0.9, biome.forest * 0.72);
+    // Soft warm glow behind Labubu during night, inside dark castle, twilight forest, or deep mines
+    const glowStrength = Math.max(
+      dayNight.nightFactor,
+      biome.dungeon * 0.9,
+      biome.forest * 0.72,
+      biome.mines * 0.88
+    );
     if (glowStrength > 0.25) {
       const gx = this.player.x + this.player.w / 2;
       const gy = this.player.y + this.player.h * 0.45;
@@ -1621,7 +1950,8 @@ export class LabubuGameEngine {
     ctx.restore();
 
     // Subtle atmospheric twilight/night tint over the outdoor daytime world only
-    const tintFactor = dayNight.nightFactor * (1 - biome.dungeon) * (1 - biome.forest);
+    const tintFactor =
+      dayNight.nightFactor * (1 - biome.dungeon) * (1 - biome.forest) * (1 - biome.mines);
     if (tintFactor > 0.05) {
       ctx.fillStyle = `rgba(12, 24, 52, ${tintFactor * 0.24})`;
       ctx.fillRect(0, 0, w, h);

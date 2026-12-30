@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Lock, Pause, Play, RotateCcw, Store, Volume2, VolumeX, ArrowLeft, ArrowRight, ArrowUp, Zap } from 'lucide-react';
+import { Heart, Pause, Play, RotateCcw, Store, Volume2, VolumeX, ArrowLeft, ArrowRight, ArrowUp, Zap } from 'lucide-react';
 import { CharacterSelectCard } from './components/CharacterSelectCard';
 import { ShopModal } from './components/ShopModal';
 import { LABUBU_CHARACTERS, getCharacterById } from './game/characters';
@@ -15,9 +15,13 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
-function HeartIcon({ full }: { full: boolean }) {
+function HeartIcon({ full, compact = false }: { full: boolean; compact?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="w-7 h-7 drop-shadow-sm" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className={compact ? 'w-5 h-5 sm:w-6 sm:h-6 drop-shadow-sm shrink-0' : 'w-6 h-6 sm:w-7 sm:h-7 drop-shadow-sm shrink-0'}
+      aria-hidden="true"
+    >
       <path
         d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
         fill={full ? '#e11d48' : 'rgba(45, 31, 24, 0.25)'}
@@ -101,9 +105,10 @@ const INITIAL_HUD: HudSnapshot = {
   bossMaxHp: 0,
   hp: 3,
   maxHp: 3,
+  startingHp: 3,
   coins: 0,
   gold: 0,
-  totalCoins: 238,
+  totalCoins: 323,
   upgrades: createEmptyUpgrades(),
   nearbyMerchant: null,
   shopOpen: false,
@@ -118,6 +123,8 @@ const INITIAL_HUD: HudSnapshot = {
   stomps: 0,
   checkpointReached: false,
   isNewBest: false,
+  canRevive: true,
+  reviveUsed: false,
 };
 
 export default function App() {
@@ -200,35 +207,60 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Map Picker (1 playable starter map + 2 upcoming slots) */}
-              <div className="flex flex-col gap-1.5">
-                <span className="font-display text-sm font-bold text-[#2d1f18] px-0.5">
-                  Карты
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2">
-                  {MAPS.map((m) => (
+              {/* Map & Starting HP */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-display text-sm font-bold text-[#2d1f18] px-0.5">
+                    Карта
+                  </span>
+                  {MAPS.filter((m) => m.unlocked).map((m) => (
                     <button
                       key={m.id}
                       type="button"
-                      disabled={!m.unlocked}
                       data-selected={hud.mapId === m.id ? 'true' : 'false'}
                       onClick={(e) => {
                         e.currentTarget.blur();
-                        if (m.unlocked) handleSelectMap(m.id);
+                        handleSelectMap(m.id);
                       }}
-                      className="map-chip flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 sm:py-2 text-left cursor-pointer"
+                      className="map-chip flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left cursor-pointer h-full"
                     >
-                      <div className="min-w-0">
-                        <div className="font-display text-xs sm:text-sm font-bold text-[#2d1f18] truncate">
-                          {m.name}
-                        </div>
-                        <div className="text-[11px] font-semibold text-[#685245] whitespace-nowrap">
-                          {m.unlocked ? m.difficulty : 'Скоро'}
-                        </div>
+                      <div className="font-display text-sm font-bold text-[#2d1f18] truncate">
+                        {m.name}
                       </div>
-                      {!m.unlocked && <Lock className="w-4 h-4 text-[#685245] shrink-0" />}
                     </button>
                   ))}
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-display text-sm font-bold text-[#2d1f18] px-0.5">
+                    Стартовое HP
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5 h-full">
+                    {([3, 5, 7] as const).map((hpVal) => (
+                      <button
+                        key={hpVal}
+                        type="button"
+                        data-hp-choice={hpVal}
+                        data-selected={hud.startingHp === hpVal ? 'true' : 'false'}
+                        aria-pressed={hud.startingHp === hpVal}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          engineRef.current?.setStartingHp(hpVal);
+                        }}
+                        className="map-chip flex items-center justify-center gap-1 rounded-xl px-2 py-2 font-display text-sm font-extrabold text-[#2d1f18] cursor-pointer"
+                      >
+                        <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+                          <path
+                            d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+                            fill="#e11d48"
+                            stroke="#2d1f18"
+                            strokeWidth="2"
+                          />
+                        </svg>
+                        <span>{hpVal}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -272,9 +304,12 @@ export default function App() {
           <div className="flex items-start justify-between gap-2 sm:gap-4">
             {/* Top-left: Vitality + Medallions + Score */}
             <div className="flex flex-col gap-1 sm:gap-1.5 min-w-0">
-              <div className="flex items-center gap-0.5 sm:gap-1" aria-label={`Здоровье: ${hud.hp} из ${hud.maxHp}`}>
+              <div
+                className="flex flex-wrap items-center gap-0.5 sm:gap-1 max-w-[168px] sm:max-w-none"
+                aria-label={`Здоровье: ${hud.hp} из ${hud.maxHp}`}
+              >
                 {Array.from({ length: hud.maxHp }).map((_, i) => (
-                  <HeartIcon key={i} full={i < hud.hp} />
+                  <HeartIcon key={i} full={i < hud.hp} compact={hud.maxHp > 4} />
                 ))}
               </div>
               <div className="flex items-center gap-2.5 sm:gap-4">
@@ -328,13 +363,17 @@ export default function App() {
                       {hud.bossHp}/{hud.bossMaxHp}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5" aria-label={`Здоровье босса: ${hud.bossHp} из ${hud.bossMaxHp}`}>
+                  <div className="flex items-center gap-1 sm:gap-1.5" aria-label={`Здоровье босса: ${hud.bossHp} из ${hud.bossMaxHp}`}>
                     {Array.from({ length: hud.bossMaxHp }).map((_, i) => (
                       <span
                         key={i}
-                        className={`w-7 sm:w-9 h-3 rounded-sm border border-[#120a18] ${
+                        className={`${
+                          hud.bossMaxHp > 5 ? 'w-4 sm:w-6' : 'w-7 sm:w-9'
+                        } h-3 rounded-sm border border-[#120a18] ${
                           i < hud.bossHp
-                            ? 'bg-gradient-to-b from-[#fb7185] to-[#be123c]'
+                            ? hud.bossMaxHp > 5
+                              ? 'bg-gradient-to-b from-[#67e8f9] to-[#7c3aed]'
+                              : 'bg-gradient-to-b from-[#fb7185] to-[#be123c]'
                             : 'bg-[#2c1e38]'
                         }`}
                       />
@@ -593,18 +632,52 @@ export default function App() {
               Лучший результат: {hud.bestScore} · Побеждено врагов: {hud.stomps}
             </div>
 
+            {hud.outcome === 'defeat' && hud.reviveUsed && (
+              <div className="text-xs font-bold text-[#8a6d5c] -mt-2">
+                Возрождение использовано
+              </div>
+            )}
+
             <div className="flex flex-col gap-2.5">
-              <button
-                type="button"
-                data-start="true"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  engineRef.current?.startGame();
-                }}
-                className="game-btn-primary font-display text-base font-extrabold py-2.5 rounded-xl cursor-pointer"
-              >
-                {hud.outcome === 'victory' ? 'Играть снова' : 'Попробовать снова'}
-              </button>
+              {hud.outcome === 'defeat' && hud.canRevive ? (
+                <>
+                  <button
+                    type="button"
+                    data-revive="true"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      engineRef.current?.reviveGame();
+                    }}
+                    className="game-btn-primary font-display text-base font-extrabold py-2.5 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
+                  >
+                    <Heart className="w-4 h-4 fill-current" />
+                    Возродиться (1/1)
+                  </button>
+                  <button
+                    type="button"
+                    data-start="true"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      engineRef.current?.startGame();
+                    }}
+                    className="game-btn-secondary font-display text-base font-bold py-2.5 rounded-xl cursor-pointer"
+                  >
+                    Попробовать снова
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  data-start="true"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    engineRef.current?.startGame();
+                  }}
+                  className="game-btn-primary font-display text-base font-extrabold py-2.5 rounded-xl cursor-pointer"
+                >
+                  {hud.outcome === 'victory' ? 'Играть снова' : 'Попробовать снова'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={(e) => {

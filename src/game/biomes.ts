@@ -1,4 +1,4 @@
-export type BiomeId = 'meadow' | 'mountains' | 'canyon' | 'castle' | 'dungeon' | 'forest';
+export type BiomeId = 'meadow' | 'mountains' | 'canyon' | 'castle' | 'dungeon' | 'forest' | 'mines';
 
 export interface BiomeBlend {
   id: BiomeId;
@@ -14,6 +14,8 @@ export interface BiomeBlend {
   forge: number;
   /** 0..1 enchanted misty mystic forest past the castle exit */
   forest: number;
+  /** 0..1 deep dark-violet crystal & diamond mines past the forest */
+  mines: number;
 }
 
 function smoothstep(t: number): number {
@@ -35,7 +37,12 @@ function smoothstep(t: number): number {
  *  - 20920..23680: Река пираний (wide enchanted rapids with leaping piranhas & rafts)
  *  - 23680..26860: Древние руины (druid ruins, pillars & mushroom bounce canyon)
  *  - 26860..29920: Шепчущая чаща (intense late-forest gauntlet)
- *  - 29920..31600: Священная поляна (sacred glade finale & finish flagpole)
+ *  - 29920..31450: Священная поляна (sacred glade approach to minehead)
+ *  - 31450..33200: Спуск в шахту (timber shaft descent & miner merchant)
+ *  - 33200..36600: Аметистовые гроты (dark-violet caverns & amethyst geodes)
+ *  - 36600..39900: Алмазные копи (diamond & gold ore seams, lifts, minecarts)
+ *  - 39900..42850: Глубинный разлом (dense late-mine crystal gauntlet)
+ *  - 42850..44960: Зал Рудного голема (8-HP boss arena & finish flag)
  */
 export function getBiomeBlendAtX(worldX: number): BiomeBlend {
   // Generous smoothstep blend zones so backgrounds glide seamlessly with no sharp pops
@@ -45,6 +52,7 @@ export function getBiomeBlendAtX(worldX: number): BiomeBlend {
   const toCastle = smoothstep((worldX - (7100 - outerBlendW / 2)) / outerBlendW);
   const toDungeon = smoothstep((worldX - 8850) / 860);
   const toForest = smoothstep((worldX - 16820) / 960);
+  const toMines = smoothstep((worldX - 31320) / 1080);
 
   // Smooth internal castle mood transitions (wide 820px fades, no abrupt color snaps)
   const inTower = smoothstep((worldX - 10850) / 820) * (1 - smoothstep((worldX - 12250) / 820));
@@ -56,11 +64,25 @@ export function getBiomeBlendAtX(worldX: number): BiomeBlend {
   const canyon = 0;
   const castle = toCastle * outdoor;
   const dungeon = toDungeon * (1 - toForest);
-  const forest = toForest;
+  const forest = toForest * (1 - toMines);
+  const mines = toMines;
 
   let id: BiomeId = 'meadow';
   let name = 'Солнечная поляна';
-  if (forest >= 0.5) {
+  if (mines >= 0.5) {
+    id = 'mines';
+    if (worldX >= 42850) {
+      name = 'Зал Рудного голема';
+    } else if (worldX >= 39900) {
+      name = 'Глубинный разлом';
+    } else if (worldX >= 36600) {
+      name = 'Алмазные копи';
+    } else if (worldX >= 33200) {
+      name = 'Аметистовые гроты';
+    } else {
+      name = 'Спуск в шахту';
+    }
+  } else if (forest >= 0.5) {
     id = 'forest';
     if (worldX >= 29920) {
       name = 'Священная поляна';
@@ -104,5 +126,6 @@ export function getBiomeBlendAtX(worldX: number): BiomeBlend {
     tower: inTower,
     forge: inForge,
     forest,
+    mines,
   };
 }

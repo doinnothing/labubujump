@@ -92,7 +92,7 @@ export function estimateJumpMetrics(stats: LabubuStats): { apexHeight: number; s
   return { apexHeight, singleGapReach };
 }
 
-export function createInitialPlayer(spawnX: number, spawnY: number): PlayerState {
+export function createInitialPlayer(spawnX: number, spawnY: number, startingHp = 3): PlayerState {
   return {
     x: spawnX,
     y: spawnY,
@@ -119,8 +119,8 @@ export function createInitialPlayer(spawnX: number, spawnY: number): PlayerState
     medalSwing: 0,
     blinkTimer: 2.6,
     mood: 'idle',
-    hp: 3,
-    maxHp: 3,
+    hp: startingHp,
+    maxHp: startingHp,
     coins: 0,
     gold: 0,
     upgrades: {
@@ -287,6 +287,76 @@ export function updateEnemies(enemies: Enemy[], dt: number, time: number): void 
         }
       } else {
         e.vy += 1180 * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.x <= e.minX) {
+          e.x = e.minX;
+          e.dir = 1;
+          e.vx = Math.abs(e.vx);
+        } else if (e.x >= e.maxX) {
+          e.x = e.maxX;
+          e.dir = -1;
+          e.vx = -Math.abs(e.vx);
+        }
+        if (e.y >= e.baseY) {
+          e.y = e.baseY;
+          e.vy = 0;
+          e.grounded = true;
+        }
+      }
+    } else if (e.kind === 'bat') {
+      // Mine Mob 1: Fast swooping cave bat patrol
+      const speed = 132;
+      e.vx = e.dir * speed;
+      e.x += e.vx * dt;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x >= e.maxX) {
+        e.x = e.maxX;
+        e.dir = -1;
+      }
+      e.y = e.baseY + Math.sin(time * 4.4 + e.phase) * 44;
+    } else if (e.kind === 'crystal_slime') {
+      // Mine Mob 2: Brisk bouncing crystal slime patrol
+      const speed = 92;
+      e.vx = e.dir * speed;
+      e.x += e.vx * dt;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x >= e.maxX) {
+        e.x = e.maxX;
+        e.dir = -1;
+      }
+      e.phase += dt * 8.6;
+    } else if (e.kind === 'ore_beetle') {
+      // Mine Mob 3: Aggressive armored basalt ore beetle with frequent hops
+      if (e.grounded) {
+        const speed = 104;
+        e.vx = e.dir * speed;
+        e.x += e.vx * dt;
+        e.phase += dt * 8.4;
+        if (e.x <= e.minX) {
+          e.x = e.minX;
+          e.dir = 1;
+        } else if (e.x >= e.maxX) {
+          e.x = e.maxX;
+          e.dir = -1;
+        }
+        const cycle = (e.phase * 0.19) % 1.9;
+        if (cycle > 1.48) {
+          e.telegraphTimer = Math.min(1, (cycle - 1.48) / 0.36);
+        } else {
+          e.telegraphTimer = 0;
+        }
+        if (cycle >= 1.84) {
+          e.grounded = false;
+          e.vy = -375;
+          e.telegraphTimer = 0;
+        }
+      } else {
+        e.vy += 1200 * dt;
         e.x += e.vx * dt;
         e.y += e.vy * dt;
         if (e.x <= e.minX) {
@@ -801,7 +871,7 @@ export function maybeCreateHeartPickup(
   rng: () => number = Math.random
 ): HeartPickup | null {
   if (rng() >= HEART_DROP_CHANCE) return null;
-  const hover = enemy.kind === 'wasp';
+  const hover = enemy.kind === 'wasp' || enemy.kind === 'wisp' || enemy.kind === 'bat';
   return {
     id,
     x: enemy.x + enemy.w / 2,
@@ -978,3 +1048,27 @@ export function collectRewardDrops(
   }
   return { count, score, lastX, lastY, hadCrown };
 }
+
+export function revivePlayerAtCheckpoint(player: PlayerState): void {
+  player.hp = player.maxHp;
+  player.x = player.lastCheckpointX;
+  player.y = player.lastCheckpointY;
+  player.vx = 0;
+  player.vy = 0;
+  player.grounded = false;
+  player.onWall = 0;
+  player.standingPlatformId = null;
+  player.coyoteTimer = 0;
+  player.jumpBufferTimer = 0;
+  player.dashBufferTimer = 0;
+  player.dashTimer = 0;
+  player.dashCooldown = 0;
+  player.doubleJumpReady = true;
+  player.invulnTimer = 2.0;
+  player.hurtTimer = 0;
+  player.hitFlashTimer = 0;
+  player.scaleX = 1;
+  player.scaleY = 1;
+  player.mood = 'idle';
+}
+

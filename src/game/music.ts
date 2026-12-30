@@ -1,11 +1,12 @@
 import type { GamePhase } from './types';
 
-export type MusicMode = 'off' | 'meadow' | 'castle' | 'boss' | 'forest';
+export type MusicMode = 'off' | 'meadow' | 'castle' | 'boss' | 'forest' | 'mines';
 
 /**
  * Maps current game state and zone to the adaptive lo-fi soundtrack mood:
  * - title / paused / gameover -> silent ('off')
- * - active dragon boss fight -> intense & ominous ('boss')
+ * - active boss fight -> intense & ominous ('boss')
+ * - deep crystal mines -> moody subterranean crystalline lo-fi ('mines')
  * - mystic forest past castle exit -> dreamy, mysterious lo-fi ('forest')
  * - inside dark-fantasy castle -> darker moody lo-fi ('castle')
  * - outdoors -> warm, chill lo-fi ('meadow')
@@ -14,10 +15,12 @@ export function selectMusicMode(
   phase: GamePhase,
   inCastle: boolean,
   bossActive: boolean,
-  inForest = false
+  inForest = false,
+  inMines = false
 ): MusicMode {
   if (phase !== 'playing') return 'off';
   if (bossActive) return 'boss';
+  if (inMines) return 'mines';
   if (inForest) return 'forest';
   if (inCastle) return 'castle';
   return 'meadow';
@@ -65,6 +68,14 @@ const FOREST_BARS: ChordBar[] = [
   { bass: 35, chord: [52, 57, 59, 63], lead: [69, -1, 71, -1, 75, -1, -1, 71] },
 ];
 
+// Moody dark-violet subterranean Cm9 - Abmaj7 - Fm9 - G7(b9) crystal mines lo-fi
+const MINES_BARS: ChordBar[] = [
+  { bass: 36, chord: [51, 55, 58, 62], lead: [74, -1, 79, -1, -1, 75, -1, 72] },
+  { bass: 32, chord: [48, 51, 55, 60], lead: [72, -1, -1, 75, 74, -1, 70, -1] },
+  { bass: 29, chord: [48, 51, 56, 60], lead: [70, -1, 72, -1, 75, -1, -1, 68] },
+  { bass: 31, chord: [47, 53, 56, 59], lead: [71, -1, -1, 74, -1, 72, -1, 67] },
+];
+
 interface ModeConfig {
   bpm: number;
   filterHz: number;
@@ -101,6 +112,13 @@ const MODE_CONFIGS: Record<Exclude<MusicMode, 'off'>, ModeConfig> = {
     masterVol: 0.23,
     bars: FOREST_BARS,
     swing: 0.05,
+  },
+  mines: {
+    bpm: 66,
+    filterHz: 1020,
+    masterVol: 0.24,
+    bars: MINES_BARS,
+    swing: 0.025,
   },
 };
 

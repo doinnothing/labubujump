@@ -7,10 +7,12 @@
 export interface TextureAtlas {
   dirtMeadow: CanvasPattern | null;
   dirtForest: CanvasPattern | null;
+  dirtMines: CanvasPattern | null;
   brickTerracotta: CanvasPattern | null;
   stoneMeadow: CanvasPattern | null;
   stoneCastle: CanvasPattern | null;
   stoneForest: CanvasPattern | null;
+  stoneMines: CanvasPattern | null;
   woodPlank: CanvasPattern | null;
   castleWallBg: CanvasPattern | null;
   mossSurface: CanvasPattern | null;
@@ -71,6 +73,7 @@ function buildDirtTile(opts: {
   speckB: string;
   seed: number;
   withMycelium?: boolean;
+  withOreFlecks?: boolean;
 }): HTMLCanvasElement | null {
   const S = 128;
   return makeTile(S, S, (ctx) => {
@@ -125,6 +128,28 @@ function buildDirtTile(opts: {
         ctx.moveTo(sx, sy);
         ctx.bezierCurveTo(sx + 18, sy + (r() - 0.5) * 28, sx + 32, sy + (r() - 0.5) * 24, sx + 48, sy + (r() - 0.5) * 20);
         ctx.stroke();
+      }
+    }
+
+    // Glittering diamond, amethyst & gold flecks embedded in deep mine rock
+    if (opts.withOreFlecks) {
+      const oreColors = [
+        'rgba(103, 232, 249, 0.72)',
+        'rgba(192, 132, 252, 0.65)',
+        'rgba(250, 204, 21, 0.52)',
+      ];
+      for (let i = 0; i < 11; i++) {
+        const ox = r() * S;
+        const oy = r() * S;
+        const sz = 2.6 + r() * 3.8;
+        ctx.fillStyle = oreColors[i % oreColors.length];
+        ctx.beginPath();
+        ctx.moveTo(ox, oy - sz);
+        ctx.lineTo(ox + sz * 0.78, oy);
+        ctx.lineTo(ox, oy + sz);
+        ctx.lineTo(ox - sz * 0.78, oy);
+        ctx.closePath();
+        ctx.fill();
       }
     }
   });
@@ -356,6 +381,19 @@ export function getTextures(ctx: CanvasRenderingContext2D): TextureAtlas {
         withMycelium: true,
       })
     ),
+    dirtMines: mk(
+      buildDirtTile({
+        base: '#241838',
+        bandA: 'rgba(30, 18, 48, 0.6)',
+        bandB: 'rgba(54, 34, 79, 0.36)',
+        pebbleDark: 'rgba(15, 9, 28, 0.82)',
+        pebbleLight: 'rgba(124, 92, 168, 0.32)',
+        speckA: 'rgba(10, 6, 18, 0.42)',
+        speckB: 'rgba(192, 132, 252, 0.14)',
+        seed: 808,
+        withOreFlecks: true,
+      })
+    ),
     brickTerracotta: mk(buildBrickTile()),
     stoneMeadow: mk(
       buildStoneTile({
@@ -391,6 +429,19 @@ export function getTextures(ctx: CanvasRenderingContext2D): TextureAtlas {
         speckLight: 'rgba(103, 232, 249, 0.14)',
         mossColor: 'rgba(52, 211, 153, 0.45)',
         seed: 606,
+        withCracks: true,
+      })
+    ),
+    stoneMines: mk(
+      buildStoneTile({
+        mortar: '#110a1f',
+        shades: ['#31214a', '#291b3f', '#3a2757', '#241738'],
+        highlight: 'rgba(196, 181, 253, 0.24)',
+        shadow: 'rgba(10, 5, 20, 0.5)',
+        speckDark: 'rgba(9, 5, 18, 0.42)',
+        speckLight: 'rgba(103, 232, 249, 0.24)',
+        mossColor: 'rgba(192, 132, 252, 0.35)',
+        seed: 919,
         withCracks: true,
       })
     ),

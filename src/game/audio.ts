@@ -221,6 +221,24 @@ export class GameAudio {
     });
   }
 
+  public playRevive(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [392, 523, 659, 784, 1046].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i === 4 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.065);
+      gain.gain.setValueAtTime(i === 4 ? 0.14 : 0.1, now + i * 0.065);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.065 + 0.34);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.065);
+      osc.stop(now + i * 0.065 + 0.36);
+    });
+  }
+
   public playVictory(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -308,6 +326,26 @@ export class GameAudio {
       gain.connect(ctx.destination);
       osc.start(now + i * 0.04);
       osc.stop(now + 0.26);
+    });
+  }
+
+  public playCrystalShot(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const freqs = [1180, 1560];
+    freqs.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.03);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.52, now + i * 0.03 + 0.22);
+      gain.gain.setValueAtTime(i === 0 ? 0.11 : 0.07, now + i * 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.03 + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.03);
+      osc.stop(now + i * 0.03 + 0.25);
     });
   }
 

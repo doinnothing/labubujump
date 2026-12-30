@@ -1,5 +1,5 @@
 import { PHYSICS, applyDamage, rectsOverlap, type Rect } from './physics';
-import type { Block, BossConfig, BossState, LavaPool, PlayerState } from './types';
+import type { Block, BossConfig, BossState, DiamondProjectile, LavaPool, PlayerState } from './types';
 
 export function createBossState(cfg: BossConfig): BossState {
   return {
@@ -33,17 +33,29 @@ export function createBossState(cfg: BossConfig): BossState {
   };
 }
 
+export interface DiamondShotSpec {
+  offsetX: number;
+  offsetY: number;
+  vx: number;
+  vy: number;
+  color: 'cyan' | 'amethyst';
+}
+
 export interface BossStepEvents {
   roared: boolean;
   slammed: boolean;
+  shotDiamonds: DiamondShotSpec[];
 }
 
 export function updateBoss(
   boss: BossState,
   playerCenterX: number,
-  dt: number
+  dt: number,
+  options?: { isRanged?: boolean; playerCenterY?: number }
 ): BossStepEvents {
-  const events: BossStepEvents = { roared: false, slammed: false };
+  const events: BossStepEvents = { roared: false, slammed: false, shotDiamonds: [] };
+  const isRanged = Boolean(options?.isRanged);
+  const targetY = options?.playerCenterY ?? boss.baseY + boss.h * 0.65;
 
   if (boss.hitFlash > 0) boss.hitFlash = Math.max(0, boss.hitFlash - dt);
   if (boss.invulnTimer > 0) boss.invulnTimer = Math.max(0, boss.invulnTimer - dt);
@@ -79,7 +91,7 @@ export function updateBoss(
     return events;
   }
 
-  const rage = boss.maxHp - boss.hp; // 0..4
+  const rage = Math.min(4.2, (boss.maxHp - boss.hp) * (4.2 / Math.max(4, boss.maxHp))); // smooth normalized rage 0..4.2
   const bossCenterX = boss.x + boss.w / 2;
 
   if (boss.phase === 'hurt') {
@@ -123,8 +135,41 @@ export function updateBoss(
     boss.squashY = 0.86 - Math.sin(boss.phaseTimer * 28) * 0.04;
     if (boss.phaseTimer <= 0) {
       boss.cycleCount += 1;
-      // Alternate between clumsy charge and short fat non-flying belly-hop
-      if (boss.cycleCount % 2 === 0) {
+      if (isRanged && boss.cycleCount % 3 === 1) {
+        // Ranged diamond shard volley aimed toward player, escalating as HP drops!
+        const hpFrac = boss.hp / Math.max(1, boss.maxHp);
+        const speed = 345 + rage * 28;
+        const originX = boss.x + boss.w / 2 + boss.dir * 26;
+        const originY = boss.y + boss.h * 0.48;
+        const dx = playerCenterX - originX;
+        const dy = targetY - originY;
+        const baseAngle = Math.atan2(dy, dx);
+
+        const spreadOffsets =
+          hpFrac <= 0.375
+            ? [-0.32, -0.11, 0.11, 0.32]
+            : hpFrac <= 0.625
+              ? [-0.26, 0, 0.26]
+              : [-0.14, 0.14];
+
+        spreadOffsets.forEach((off, idx) => {
+          const ang = baseAngle + off;
+          events.shotDiamonds.push({
+            offsetX: boss.dir * 26,
+            offsetY: boss.h * 0.48,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            color: idx % 2 === 0 ? 'cyan' : 'amethyst',
+          });
+        });
+
+        boss.phase = 'patrol';
+        boss.phaseTimer = Math.max(0.85, 1.45 - rage * 0.14);
+        boss.vx = -boss.dir * 45;
+        boss.squashX = 1.22;
+        boss.squashY = 0.8;
+        events.roared = true;
+      } else if (boss.cycleCount % 2 === 0) {
         boss.phase = 'hop';
         boss.vy = -515;
         boss.vx = boss.dir * (165 + rage * 18);
@@ -194,6 +239,14 @@ export function updateBoss(
       boss.phase = 'patrol';
       boss.phaseTimer = Math.max(1.0, 1.8 - rage * 0.16);
       events.slammed = true;
+      if (isRanged) {
+        // Heavy boulder slam kicks up 2 low dodgable diamond shards left & right!
+        const shockSpeed = 305 + rage * 22;
+        events.shotDiamonds.push(
+          { offsetX: -24, offsetY: boss.h - 26, vx: -shockSpeed, vy: -18, color: 'amethyst' },
+          { offsetX: 24, offsetY: boss.h - 26, vx: shockSpeed, vy: -18, color: 'amethyst' }
+        );
+      }
     }
   }
 
@@ -313,3 +366,53 @@ export function resolvePlayerLavaCollision(
   }
   return false;
 }
+
+export function updateDiamondProjectiles(
+  projectiles: DiamondProjectile[],
+  minX: number,
+  maxX: number,
+  floorY: number,
+  dt: number
+): void {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.angle += p.spin * dt;
+    p.life -= dt;
+    if (
+      p.life <= 0 ||
+      p.x + p.w < minX - 160 ||
+      p.x > maxX + 160 ||
+      p.y > floorY + 24 ||
+      p.y < -120
+    ) {
+      projectiles.splice(i, 1);
+    }
+  }
+}
+
+export function resolvePlayerDiamondCollision(
+  player: PlayerState,
+  projectiles: DiamondProjectile[]
+): DiamondProjectile | null {
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    // Slightly forgiving inset hitbox for crisp dodging
+    const hitRect: Rect = {
+      x: p.x + 5,
+      y: p.y + 5,
+      w: Math.max(8, p.w - 10),
+      h: Math.max(8, p.h - 10),
+    };
+    if (!rectsOverlap(player, hitRect)) continue;
+    projectiles.splice(i, 1);
+    if (player.invulnTimer <= 0) {
+      const knockDir = p.vx >= 0 ? 1 : -1;
+      applyDamage(player, knockDir);
+      return p;
+    }
+  }
+  return null;
+}
+

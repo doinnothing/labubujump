@@ -4,8 +4,10 @@ import { getBiomeBlendAtX } from './biomes';
 import {
   createBossState,
   resolvePlayerBossCollision,
+  resolvePlayerDiamondCollision,
   resolvePlayerLavaCollision,
   updateBoss,
+  updateDiamondProjectiles,
 } from './boss';
 import { LABUBU_CHARACTERS } from './characters';
 import { getDayNightState } from './dayNight';
@@ -23,6 +25,7 @@ import {
   estimateJumpMetrics,
   isOneWayPlatform,
   maybeCreateHeartPickup,
+  revivePlayerAtCheckpoint,
   stepPlayer,
   updateEnemies,
   updateHeartPickups,
@@ -100,31 +103,46 @@ test('biomes blend smoothly across meadow, mountains, castle, and expanded dunge
   assert.equal(getBiomeBlendAtX(21000).name, 'Река пираний');
   assert.equal(getBiomeBlendAtX(24000).name, 'Древние руины');
   assert.equal(getBiomeBlendAtX(27100).name, 'Шепчущая чаща');
-  assert.equal(getBiomeBlendAtX(30200).name, 'Священная поляна');
-  assert.equal(MAPS[0].worldWidth, 31600);
-  assert.equal(MAPS[0].goal.x, 31280);
+    assert.equal(getBiomeBlendAtX(30200).name, 'Священная поляна');
+  assert.equal(getBiomeBlendAtX(32200).id, 'mines');
+  assert.equal(getBiomeBlendAtX(32200).name, 'Спуск в шахту');
+  assert.equal(getBiomeBlendAtX(34000).name, 'Аметистовые гроты');
+  assert.equal(getBiomeBlendAtX(37500).name, 'Алмазные копи');
+  assert.equal(getBiomeBlendAtX(41000).name, 'Глубинный разлом');
+  assert.equal(getBiomeBlendAtX(43400).name, 'Зал Рудного голема');
+  assert.equal(MAPS[0].worldWidth, 44960);
+  assert.equal(MAPS[0].goal.x, 44640);
   assert.equal(MAPS[0].lavaPools?.length, 6);
   assert.equal(MAPS[0].riverPools?.length, 6);
   assert.equal(MAPS[0].piranhas?.length, 22);
-  assert.equal(MAPS[0].merchants?.length, 2);
+  assert.equal(MAPS[0].merchants?.length, 3);
   assert.deepEqual(
     MAPS[0].merchants?.map((m) => m.id),
-    ['m-castle', 'm-forest']
+    ['m-castle', 'm-forest', 'm-mines']
   );
   assert.equal(MAPS[0].boss?.maxHp, 5);
   assert.ok(MAPS[0].boss!.x > 16500, 'dragon boss should sit at the very end of the expanded castle');
+  assert.equal(MAPS[0].minesBoss?.maxHp, 8);
+  assert.equal(MAPS[0].minesBoss?.name, 'Рудный голем');
+  assert.ok(MAPS[0].minesBoss!.x > 43500, 'ore golem boss should sit at the end of the mines');
   const arenaW = MAPS[0].castle!.arenaEndX - MAPS[0].castle!.arenaStartX;
   assert.ok(arenaW >= 1200, `enlarged boss arena should be >= 1200px wide (got ${arenaW})`);
+  const minesArenaW = MAPS[0].minesArena!.arenaEndX - MAPS[0].minesArena!.arenaStartX;
+  assert.ok(minesArenaW >= 1200, `mines boss arena should be >= 1200px wide (got ${minesArenaW})`);
   assert.ok(
     MAPS[0].castle &&
+      MAPS[0].minesArena &&
       MAPS[0].secondCheckpoint &&
       MAPS[0].thirdCheckpoint &&
       MAPS[0].fourthCheckpoint &&
       MAPS[0].fifthCheckpoint &&
-      MAPS[0].sixthCheckpoint
+      MAPS[0].sixthCheckpoint &&
+      MAPS[0].seventhCheckpoint &&
+      MAPS[0].eighthCheckpoint &&
+      MAPS[0].ninthCheckpoint
   );
   const bonus = MAPS[0].blocks.reduce((s, b) => s + (b.bonusCoins ?? 0), 0);
-  assert.equal(MAPS[0].coins.length + bonus, 238);
+  assert.equal(MAPS[0].coins.length + bonus, 323);
 });
 
 test('one-way floating platforms let player jump up from below while staying solid on top and blocking crates/enemies', () => {
@@ -697,6 +715,8 @@ test('selectMusicMode switches cleanly between off, meadow, castle, boss, and fo
   assert.equal(selectMusicMode('playing', false, false, true), 'forest');
   assert.equal(selectMusicMode('playing', true, false, true), 'forest');
   assert.equal(selectMusicMode('playing', false, true, true), 'boss');
+  assert.equal(selectMusicMode('playing', false, false, false, true), 'mines');
+  assert.equal(selectMusicMode('playing', false, true, false, true), 'boss');
 });
 
 test('boss victory reward drops settle on ground and award gems plus crown bonus', () => {
@@ -823,6 +843,20 @@ test('biome merchant upgrades spend gold, grant 4th heart, scale stats, and keep
   assert.equal(p.gold, 5);
   assert.equal(getUpgradePrice('speed_boots', p.upgrades), 50);
   assert.equal(getUpgradePrice('jump_spring', p.upgrades), 55);
+
+  const p5 = createInitialPlayer(9355, 504, 5);
+  assert.equal(p5.hp, 5);
+  assert.equal(p5.maxHp, 5);
+  p5.gold = 50;
+  assert.equal(purchaseUpgrade('extra_heart', p5).ok, true);
+  assert.equal(p5.maxHp, 6);
+
+  const p7 = createInitialPlayer(9355, 504, 7);
+  assert.equal(p7.hp, 7);
+  assert.equal(p7.maxHp, 7);
+  p7.gold = 50;
+  assert.equal(purchaseUpgrade('extra_heart', p7).ok, true);
+  assert.equal(p7.maxHp, 8);
 });
 
 test('river pool damages player on fall and jumping piranhas telegraph then bite when airborne', () => {
@@ -857,3 +891,237 @@ test('river pool damages player on fall and jumping piranhas telegraph then bite
   assert.equal(victim.hp, 2);
   assert.ok(victim.vy < 0);
 });
+
+test('Ore Golem boss in deep Mines requires exactly 8 stomps to defeat and mine enemies animate', () => {
+  const cfg = MAPS[0].minesBoss!;
+  assert.equal(cfg.maxHp, 8);
+  const golem = createBossState(cfg);
+  const p = createInitialPlayer(cfg.x + 40, cfg.y - 40);
+
+  updateBoss(golem, cfg.triggerX + 30, 1 / 60);
+  assert.equal(golem.active, true);
+  assert.equal(golem.hp, 8);
+
+  for (let i = 1; i <= 8; i++) {
+    p.x = golem.x + 40;
+    p.y = golem.y - 20;
+    p.vy = 280;
+    const prevBottom = golem.y + 8;
+    const res = resolvePlayerBossCollision(p, golem, [], prevBottom);
+    if (i < 8) {
+      assert.equal(res, 'stomped');
+      assert.equal(golem.hp, 8 - i);
+      golem.invulnTimer = 0;
+      golem.phase = 'patrol';
+    } else {
+      assert.equal(res, 'defeated');
+      assert.equal(golem.hp, 0);
+      assert.equal(golem.phase, 'defeated');
+    }
+  }
+
+  const mineMobs: Enemy[] = [
+    {
+      id: 'bat-t',
+      kind: 'bat',
+      x: 33850,
+      y: 316,
+      w: 42,
+      h: 34,
+      vx: 0,
+      vy: 0,
+      minX: 33750,
+      maxX: 34050,
+      baseY: 316,
+      alive: true,
+      koTimer: 0,
+      koVy: 0,
+      dir: 1,
+      phase: 0,
+      telegraphTimer: 0,
+      grounded: false,
+      hitFlash: 0,
+    },
+    {
+      id: 'slime-t',
+      kind: 'crystal_slime',
+      x: 33400,
+      y: 524,
+      w: 44,
+      h: 36,
+      vx: 0,
+      vy: 0,
+      minX: 33300,
+      maxX: 33600,
+      baseY: 524,
+      alive: true,
+      koTimer: 0,
+      koVy: 0,
+      dir: 1,
+      phase: 0,
+      telegraphTimer: 0,
+      grounded: true,
+      hitFlash: 0,
+    },
+    {
+      id: 'ob-t',
+      kind: 'ore_beetle',
+      x: 33900,
+      y: 522,
+      w: 44,
+      h: 38,
+      vx: 0,
+      vy: 0,
+      minX: 33700,
+      maxX: 34050,
+      baseY: 522,
+      alive: true,
+      koTimer: 0,
+      koVy: 0,
+      dir: 1,
+      phase: 0,
+      telegraphTimer: 0,
+      grounded: true,
+      hitFlash: 0,
+    },
+  ];
+  updateEnemies(mineMobs, 0.25, 0.7);
+  assert.ok(mineMobs[0].x > 33850);
+  assert.notEqual(mineMobs[0].y, 316);
+  assert.ok(mineMobs[1].x > 33400);
+  assert.ok(mineMobs[2].x > 33900);
+});
+
+test('revivePlayerAtCheckpoint restores full HP, checkpoint coords, and preserves progress', () => {
+  const p = createInitialPlayer(120, 504, 5);
+  p.maxHp = 7; // includes upgraded extra hearts
+  p.hp = 0;
+  p.lastCheckpointX = 14200;
+  p.lastCheckpointY = 480;
+  p.checkpointReached = true;
+  p.x = 16850;
+  p.y = 740;
+  p.vx = 320;
+  p.vy = 610;
+  p.grounded = true;
+  p.onWall = 1;
+  p.standingPlatformId = 'mp-1';
+  p.coyoteTimer = 0.08;
+  p.jumpBufferTimer = 0.1;
+  p.dashBufferTimer = 0.05;
+  p.dashTimer = 0.12;
+  p.dashCooldown = 0.9;
+  p.doubleJumpReady = false;
+  p.invulnTimer = 0;
+  p.hurtTimer = 0.4;
+  p.hitFlashTimer = 0.2;
+  p.scaleX = 1.25;
+  p.scaleY = 0.78;
+  p.mood = 'hurt';
+  p.coins = 84;
+  p.gold = 42;
+  p.score = 12350;
+  p.stomps = 19;
+  p.upgrades.speed_boots = 2;
+  p.upgrades.extra_heart = 2;
+
+  revivePlayerAtCheckpoint(p);
+
+  assert.equal(p.hp, 7);
+  assert.equal(p.maxHp, 7);
+  assert.equal(p.x, 14200);
+  assert.equal(p.y, 480);
+  assert.equal(p.vx, 0);
+  assert.equal(p.vy, 0);
+  assert.equal(p.grounded, false);
+  assert.equal(p.onWall, 0);
+  assert.equal(p.standingPlatformId, null);
+  assert.equal(p.coyoteTimer, 0);
+  assert.equal(p.jumpBufferTimer, 0);
+  assert.equal(p.dashBufferTimer, 0);
+  assert.equal(p.dashTimer, 0);
+  assert.equal(p.dashCooldown, 0);
+  assert.equal(p.doubleJumpReady, true);
+  assert.equal(p.invulnTimer, 2.0);
+  assert.equal(p.hurtTimer, 0);
+  assert.equal(p.hitFlashTimer, 0);
+  assert.equal(p.scaleX, 1);
+  assert.equal(p.scaleY, 1);
+  assert.equal(p.mood, 'idle');
+
+  // Run progress stays intact
+  assert.equal(p.coins, 84);
+  assert.equal(p.gold, 42);
+  assert.equal(p.score, 12350);
+  assert.equal(p.stomps, 19);
+  assert.equal(p.checkpointReached, true);
+  assert.equal(p.upgrades.speed_boots, 2);
+  assert.equal(p.upgrades.extra_heart, 2);
+});
+
+test('Ore Golem shoots escalating diamond projectiles and Mines rivals Mystic Forest density', () => {
+  const cfg = MAPS[0].minesBoss!;
+  const golem = createBossState(cfg);
+  golem.active = true;
+  golem.phase = 'telegraph';
+  golem.phaseTimer = 0.01;
+  golem.cycleCount = 0; // next cycleCount = 1 -> ranged volley
+
+  const ev1 = updateBoss(golem, golem.x - 240, 0.02, { isRanged: true, playerCenterY: golem.y + 70 });
+  assert.equal(ev1.shotDiamonds.length, 2);
+
+  // Drop to <= 5 HP -> 3 shards
+  golem.hp = 5;
+  golem.phase = 'telegraph';
+  golem.phaseTimer = 0.01;
+  golem.cycleCount = 3; // next cycleCount = 4 -> 4 % 3 === 1
+  const ev2 = updateBoss(golem, golem.x - 240, 0.02, { isRanged: true, playerCenterY: golem.y + 70 });
+  assert.equal(ev2.shotDiamonds.length, 3);
+
+  // Drop to <= 3 HP -> 4 shards
+  golem.hp = 3;
+  golem.phase = 'telegraph';
+  golem.phaseTimer = 0.01;
+  golem.cycleCount = 6; // next cycleCount = 7 -> 7 % 3 === 1
+  const ev3 = updateBoss(golem, golem.x - 240, 0.02, { isRanged: true, playerCenterY: golem.y + 70 });
+  assert.equal(ev3.shotDiamonds.length, 4);
+
+  // Slam shoots 2 low dodgable side shards
+  golem.phase = 'hop';
+  golem.y = golem.baseY + 2;
+  golem.vy = 200;
+  const slamEv = updateBoss(golem, golem.x - 100, 0.02, { isRanged: true });
+  assert.equal(slamEv.slammed, true);
+  assert.equal(slamEv.shotDiamonds.length, 2);
+
+  // Projectile motion & collision
+  const p = createInitialPlayer(43500, 500, 5);
+  const shards = [
+    {
+      id: 'd1',
+      x: 43510,
+      y: 510,
+      w: 24,
+      h: 24,
+      vx: -300,
+      vy: 0,
+      angle: 0,
+      spin: -6,
+      life: 3,
+      color: 'cyan' as const,
+    },
+  ];
+  updateDiamondProjectiles(shards, 42960, 44360, 560, 1 / 60);
+  assert.ok(shards[0].x < 43510);
+  const hit = resolvePlayerDiamondCollision(p, shards);
+  assert.ok(hit);
+  assert.equal(p.hp, 4);
+  assert.equal(shards.length, 0);
+
+  // Mines has at least as many enemies as Mystic Forest
+  const forestCount = MAPS[0].enemies.filter((e) => e.x >= 17280 && e.x < 31200).length;
+  const minesCount = MAPS[0].enemies.filter((e) => e.x >= 32200 && e.x < 42940).length;
+  assert.ok(minesCount >= forestCount, `Expected mines (${minesCount}) >= forest (${forestCount})`);
+});
+
+

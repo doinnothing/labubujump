@@ -23,7 +23,7 @@ export const SHOP_ITEMS: readonly ShopItemDef[] = [
   {
     id: 'extra_heart',
     name: 'Доп. сердечко',
-    description: '+1 макс. жизнь (до 4 сердечек) и лечение',
+    description: '+1 макс. жизнь и лечение',
     prices: [40],
     maxLevel: 1,
     icon: 'heart',
@@ -111,7 +111,7 @@ export function purchaseUpgrade(id: ShopUpgradeId, player: PlayerState): Purchas
   switch (id) {
     case 'extra_heart':
       player.upgrades.extra_heart = 1;
-      player.maxHp = Math.min(4, player.maxHp + 1);
+      player.maxHp = Math.min(8, player.maxHp + 1);
       player.hp = Math.min(player.maxHp, player.hp + 1);
       return { ok: true, price, label: '+1 ❤ макс.' };
     case 'speed_boots':

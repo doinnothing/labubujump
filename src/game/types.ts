@@ -53,7 +53,7 @@ export interface Block {
   w: number;
   h: number;
   kind: BlockKind;
-  style?: 'default' | 'castle' | 'forest';
+  style?: 'default' | 'castle' | 'forest' | 'mines';
   /** If true, player can jump up through from underneath while top remains solid (enemies remain blocked) */
   oneWay?: boolean;
   used?: boolean;
@@ -112,7 +112,7 @@ export interface PiranhaState {
   chompPhase: number;
 }
 
-export type MerchantTheme = 'alpine' | 'canyon' | 'castle' | 'dungeon' | 'forest' | 'river';
+export type MerchantTheme = 'alpine' | 'canyon' | 'castle' | 'dungeon' | 'forest' | 'river' | 'mines';
 
 export interface MerchantDef {
   id: string;
@@ -209,7 +209,7 @@ export interface MovingPlatform {
   phase: number;
   vx: number;
   vy: number;
-  style?: 'default' | 'castle' | 'forest';
+  style?: 'default' | 'castle' | 'forest' | 'mines';
 }
 
 export interface Coin {
@@ -251,7 +251,31 @@ export interface RewardDrop {
   phase: number;
 }
 
-export type EnemyKind = 'hopper' | 'roller' | 'wasp' | 'shroom' | 'wisp' | 'beetle';
+/** Glowing faceted crystal shard launched by the Ore Golem boss */
+export interface DiamondProjectile {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  spin: number;
+  life: number;
+  color: 'cyan' | 'amethyst';
+}
+
+export type EnemyKind =
+  | 'hopper'
+  | 'roller'
+  | 'wasp'
+  | 'shroom'
+  | 'wisp'
+  | 'beetle'
+  | 'bat'
+  | 'crystal_slime'
+  | 'ore_beetle';
 
 export interface Enemy {
   id: string;
@@ -303,7 +327,15 @@ export interface PropDecor {
     | 'fshroom'
     | 'fern'
     | 'flantern'
-    | 'fruin';
+    | 'fruin'
+    | 'mbeam'
+    | 'mdiamond'
+    | 'mamethyst'
+    | 'more'
+    | 'mlantern'
+    | 'mcart'
+    | 'mrail'
+    | 'msign';
   scale: number;
   variant: number;
 }
@@ -341,6 +373,14 @@ export interface MapDefinition {
   merchants?: MerchantDef[];
   castle?: CastleConfig;
   boss?: BossConfig;
+  minesArena?: {
+    descentStartX: number;
+    descentEndX: number;
+    arenaStartX: number;
+    arenaEndX: number;
+    floorY: number;
+  };
+  minesBoss?: BossConfig;
   coins: Omit<Coin, 'collected'>[];
   enemies: Omit<
     Enemy,
@@ -352,6 +392,9 @@ export interface MapDefinition {
   fourthCheckpoint?: Omit<Checkpoint, 'activated'>;
   fifthCheckpoint?: Omit<Checkpoint, 'activated'>;
   sixthCheckpoint?: Omit<Checkpoint, 'activated'>;
+  seventhCheckpoint?: Omit<Checkpoint, 'activated'>;
+  eighthCheckpoint?: Omit<Checkpoint, 'activated'>;
+  ninthCheckpoint?: Omit<Checkpoint, 'activated'>;
   goal: FlagGoal;
   decor: PropDecor[];
 }
@@ -415,6 +458,7 @@ export interface HudSnapshot {
   bossMaxHp: number;
   hp: number;
   maxHp: number;
+  startingHp: 3 | 5 | 7;
   coins: number;
   /** Spendable coins available at merchants */
   gold: number;
@@ -433,6 +477,8 @@ export interface HudSnapshot {
   stomps: number;
   checkpointReached: boolean;
   isNewBest: boolean;
+  canRevive: boolean;
+  reviveUsed: boolean;
 }
 
 export interface InputState {

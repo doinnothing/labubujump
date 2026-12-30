@@ -11,6 +11,7 @@ const STALL_PALETTES: Record<
   dungeon: { awningA: '#991b1b', awningB: '#fef2f2', cloak: '#7f1d1d', hood: '#fecaca', glow: '#fb923c' },
   forest: { awningA: '#059669', awningB: '#ecfdf5', cloak: '#047857', hood: '#a7f3d0', glow: '#6ee7b7' },
   river: { awningA: '#0d9488', awningB: '#f0fdfa', cloak: '#0f766e', hood: '#99f6e4', glow: '#5eead4' },
+  mines: { awningA: '#7c3aed', awningB: '#ede9fe', cloak: '#4c1d95', hood: '#c4b5fd', glow: '#67e8f9' },
 };
 
 export function drawMerchantStall(
