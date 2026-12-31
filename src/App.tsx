@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Flag, Heart, Pause, Play, RotateCcw, Store, Volume2, VolumeX, ArrowLeft, ArrowRight, ArrowUp, Zap } from 'lucide-react';
+import { Flag, Heart, Pause, Play, RotateCcw, Store, Users, Volume2, VolumeX, ArrowLeft, ArrowRight, ArrowUp, Zap } from 'lucide-react';
 import { CharacterSelectCard } from './components/CharacterSelectCard';
 import { CheckpointModal } from './components/CheckpointModal';
+import { OnlineModal } from './components/OnlineModal';
 import { ShopModal } from './components/ShopModal';
 import { getMapCheckpoints } from './game/checkpoints';
 import { LABUBU_CHARACTERS, getCharacterById } from './game/characters';
@@ -98,6 +99,17 @@ const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
   outcome: 'none',
   characterId: 'cocoa',
+  nickname: '',
+  online: {
+    configured: false,
+    status: 'offline',
+    roomCode: null,
+    inviteUrl: null,
+    isHost: false,
+    roomStatus: 'lobby',
+    players: [],
+    error: null,
+  },
   mapId: MAPS[0].id,
   mapName: MAPS[0].name,
   biomeName: 'Солнечная поляна',
@@ -138,6 +150,7 @@ export default function App() {
   const engineRef = useRef<LabubuGameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [checkpointModalOpen, setCheckpointModalOpen] = useState(false);
+  const [onlineModalOpen, setOnlineModalOpen] = useState(false);
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -145,6 +158,13 @@ export default function App() {
       onHudUpdate: (snapshot) => setHud(snapshot),
     });
     engineRef.current = engine;
+
+    const inviteCode = engine.getInviteRoomCodeFromUrl();
+    if (inviteCode) {
+      setOnlineModalOpen(true);
+      void engine.joinOnlineRoom(inviteCode);
+    }
+
     return () => {
       engine.destroy();
       engineRef.current = null;
@@ -177,8 +197,27 @@ export default function App() {
       {/* TITLE SCREEN OVERLAY */}
       {hud.phase === 'title' && (
         <div className="fixed inset-0 safe-pad-screen sm:p-6 flex flex-col justify-between pointer-events-none overflow-y-auto">
-          {/* Top-right sound button */}
-          <div className="flex justify-end pointer-events-auto shrink-0">
+          {/* Top-right Online + sound buttons */}
+          <div className="flex items-center justify-end gap-2 pointer-events-auto shrink-0">
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="open-online-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setOnlineModalOpen(true);
+              }}
+              className={`game-icon-btn h-10 sm:h-11 px-3 sm:px-3.5 rounded-xl flex items-center gap-1.5 font-display text-xs sm:text-sm font-extrabold cursor-pointer whitespace-nowrap ${
+                hud.online.status === 'connected' ? 'border-[#4d7c0f] bg-[#ecfccb]/95' : ''
+              }`}
+            >
+              <Users className="w-4 h-4 shrink-0" />
+              <span>
+                {hud.online.status === 'connected'
+                  ? `Онлайн · ${hud.online.players.length}`
+                  : 'Онлайн'}
+              </span>
+            </button>
             <button
               type="button"
               tabIndex={-1}
@@ -255,14 +294,11 @@ export default function App() {
                           e.currentTarget.blur();
                           handleSelectMap(m.id);
                         }}
-                        className="map-chip flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left cursor-pointer"
+                        className="map-chip flex items-center justify-start gap-2 rounded-xl px-3 py-1.5 text-left cursor-pointer"
                       >
                         <div className="font-display text-sm font-bold text-[#2d1f18] truncate">
                           {idx + 1}. {m.name}
                         </div>
-                        <span className="text-[11px] font-bold text-[#7c5c4b] shrink-0">
-                          {m.difficulty}
-                        </span>
                       </button>
                     ))}
                   </div>
@@ -439,6 +475,24 @@ export default function App() {
 
             {/* Top-right: Utility icon buttons */}
             <div className="flex items-center gap-2 pointer-events-auto">
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label="Онлайн-комната"
+                data-testid="hud-online-btn"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setOnlineModalOpen(true);
+                }}
+                className={`game-icon-btn h-10 px-2.5 rounded-lg flex items-center gap-1.5 font-display text-xs font-extrabold cursor-pointer whitespace-nowrap ${
+                  hud.online.status === 'connected' ? 'border-[#4d7c0f] bg-[#ecfccb]/95' : ''
+                }`}
+              >
+                <Users className="w-4 h-4 shrink-0" />
+                {hud.online.status === 'connected' && (
+                  <span className="font-mono-num">{hud.online.players.length}</span>
+                )}
+              </button>
               <button
                 type="button"
                 tabIndex={-1}
@@ -798,6 +852,28 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ONLINE MULTIPLAYER ROOM MODAL */}
+      {onlineModalOpen && (
+        <OnlineModal
+          online={hud.online}
+          nickname={hud.nickname}
+          mapName={hud.mapName}
+          onNicknameChange={(name) => engineRef.current?.setNickname(name)}
+          onCreateRoom={() =>
+            engineRef.current ? engineRef.current.createOnlineRoom() : Promise.resolve(false)
+          }
+          onJoinRoom={(code) =>
+            engineRef.current ? engineRef.current.joinOnlineRoom(code) : Promise.resolve(false)
+          }
+          onLeaveRoom={() =>
+            engineRef.current ? engineRef.current.leaveOnlineRoom() : Promise.resolve()
+          }
+          onStartOnlineGame={() => engineRef.current?.startOnlineGame()}
+          onResetOnlineRun={() => engineRef.current?.resetOnlineRun()}
+          onClose={() => setOnlineModalOpen(false)}
+        />
       )}
     </div>
   );

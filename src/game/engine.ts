@@ -102,6 +102,20 @@ import {
   findNearbyMerchant,
   purchaseUpgrade,
 } from './shop';
+import {
+  SupabaseMultiplayerClient,
+  isValidRoomCode,
+  loadSavedNickname,
+  sanitizeNickname,
+  sanitizeRoomCode,
+  saveNickname,
+  type BossKey,
+  type BossUpdateEvent,
+  type EntityClaimEvent,
+  type RemotePlayerPayload,
+  type RoomRow,
+  type RoomStartEvent,
+} from './multiplayer';
 import type {
   Block,
   BossState,
@@ -121,9 +135,33 @@ import type {
   MovingPlatform,
   PiranhaState,
   PlayerState,
+  PlayerMood,
   RewardDrop,
   ShopUpgradeId,
 } from './types';
+
+interface RemotePlayerState {
+  id: string;
+  nickname: string;
+  characterId: LabubuId;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  mood: PlayerMood;
+  runCycle: number;
+  earLag: number;
+  medalSwing: number;
+  scaleX: number;
+  scaleY: number;
+  blinking: boolean;
+  hitFlash: boolean;
+  grounded: boolean;
+  lastSeenAt: number;
+}
 
 interface Particle {
   active: boolean;
@@ -242,6 +280,10 @@ export class LabubuGameEngine {
   private dashQueued = false;
 
   private frozenSnapshot: HudSnapshot | null = null;
+  private nickname = '';
+  private multiplayer: SupabaseMultiplayerClient;
+  private remotePlayers = new Map<string, RemotePlayerState>();
+  private lastKnownRunVersion = 0;
 
   constructor(container: HTMLElement, callbacks: EngineCallbacks) {
     this.container = container;
@@ -288,6 +330,24 @@ export class LabubuGameEngine {
         color: '#fff',
       });
     }
+
+    this.nickname = loadSavedNickname();
+    this.multiplayer = new SupabaseMultiplayerClient(
+      {
+        onSnapshot: () => this.emitHud(true),
+        onInitialRoomState: (room) => this.handleInitialRoomState(room),
+        onRemotePlayer: (payload) => this.handleRemotePlayer(payload),
+        onRemotePlayerLeft: (playerId) => {
+          this.remotePlayers.delete(playerId);
+        },
+        onEntityClaimed: (event) => this.handleRemoteEntityClaimed(event),
+        onBossUpdate: (event) => this.handleRemoteBossUpdate(event),
+        onHeartSpawn: (heart) => this.handleRemoteHeartSpawn(heart),
+        onRoomStateChanged: (event) => this.handleRoomStateChanged(event),
+      },
+      this.nickname,
+      this.characterId
+    );
 
     this.loadLevelState(this.map.id);
     this.syncBodyState('title');
@@ -494,13 +554,359 @@ export class LabubuGameEngine {
     window.removeEventListener('pointercancel', this.onGlobalPointerUp);
     window.removeEventListener('touchcancel', this.onWindowBlur);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.multiplayer.destroy();
     this.audio.destroy();
     this.canvas.remove();
   }
 
   public setCharacter(id: LabubuId): void {
     this.characterId = id;
+    void this.multiplayer.updateProfile(this.nickname, this.characterId);
     this.emitHud(true);
+  }
+
+  public setNickname(name: string): void {
+    this.nickname = saveNickname(name);
+    void this.multiplayer.updateProfile(this.nickname, this.characterId);
+    this.emitHud(true);
+  }
+
+  public getInviteRoomCodeFromUrl(): string | null {
+    if (typeof window === 'undefined') return null;
+    const raw = new URLSearchParams(window.location.search).get('room');
+    if (!raw) return null;
+    const clean = sanitizeRoomCode(raw);
+    return isValidRoomCode(clean) ? clean : null;
+  }
+
+  public async createOnlineRoom(): Promise<boolean> {
+    this.remotePlayers.clear();
+    return this.multiplayer.createRoom(this.map.id, this.selectedCheckpointId);
+  }
+
+  public async joinOnlineRoom(code: string): Promise<boolean> {
+    this.remotePlayers.clear();
+    return this.multiplayer.joinRoom(code);
+  }
+
+  public async leaveOnlineRoom(): Promise<void> {
+    this.remotePlayers.clear();
+    await this.multiplayer.leaveRoom();
+    this.emitHud(true);
+  }
+
+  public startOnlineGame(): void {
+    if (!this.multiplayer.isConnected()) {
+      this.startGame();
+      return;
+    }
+    const snap = this.multiplayer.getSnapshot();
+    if (snap.isHost && snap.roomStatus === 'lobby') {
+      void this.multiplayer.setRoomStateAsHost(
+        this.map.id,
+        'playing',
+        this.selectedCheckpointId,
+        true
+      );
+      this.startGameInternal(true);
+      return;
+    }
+    // Entering an already-running shared room: sync latest claimed state instead of wiping it
+    void this.multiplayer.resyncRoomFromDb().then((room) => {
+      this.startGameInternal(false);
+      if (room) {
+        this.applyRoomStateToWorld(room);
+      }
+    });
+  }
+
+  public resetOnlineRun(): void {
+    if (!this.multiplayer.isConnected()) {
+      this.startGame();
+      return;
+    }
+    if (this.multiplayer.isHost()) {
+      void this.multiplayer.setRoomStateAsHost(
+        this.map.id,
+        'playing',
+        this.selectedCheckpointId,
+        true
+      );
+    }
+    this.startGameInternal(true);
+  }
+
+  private handleInitialRoomState(room: RoomRow): void {
+    this.lastKnownRunVersion = room.run_version;
+    this.map = getMapById(room.map_id);
+    this.selectedCheckpointId = room.selected_checkpoint_id || 'start';
+    this.loadLevelState(this.map.id);
+    if (this.selectedCheckpointId !== 'start') {
+      this.applyStartCheckpoint(this.selectedCheckpointId);
+    }
+    this.applyRoomStateToWorld(room);
+    if (room.status === 'playing' && !this.multiplayer.isHost()) {
+      this.startGameInternal(false);
+      this.applyRoomStateToWorld(room);
+    } else {
+      this.emitHud(true);
+    }
+  }
+
+  private handleRoomStateChanged(ev: RoomStartEvent): void {
+    const isNewRun = ev.reset || ev.runVersion !== this.lastKnownRunVersion;
+    this.lastKnownRunVersion = ev.runVersion;
+    this.map = getMapById(ev.mapId);
+    this.selectedCheckpointId = ev.checkpointId || 'start';
+    if (ev.status === 'playing') {
+      if (isNewRun || this.phase !== 'playing') {
+        this.startGameInternal(false);
+      }
+      if (!ev.reset) {
+        void this.multiplayer.resyncRoomFromDb().then((room) => {
+          if (room) this.applyRoomStateToWorld(room);
+        });
+      }
+    } else {
+      this.returnToTitle();
+    }
+  }
+
+  private applyRoomStateToWorld(room: RoomRow): void {
+    const coinSet = new Set(room.collected_coins ?? []);
+    for (const c of this.coins) {
+      if (coinSet.has(c.id)) c.collected = true;
+    }
+
+    const crateSet = new Set(room.used_crates ?? []);
+    for (const b of this.blocks) {
+      if (b.kind === 'crate' && crateSet.has(b.id)) b.used = true;
+    }
+
+    const enemySet = new Set(room.defeated_enemies ?? []);
+    for (const e of this.enemies) {
+      if (enemySet.has(e.id)) {
+        e.alive = false;
+        e.koTimer = 0;
+      }
+    }
+
+    const cpSet = new Set(room.activated_checkpoints ?? []);
+    const cpSlots: Array<[string, Checkpoint | null]> = [
+      ['cp1', this.checkpoint],
+      ['cp2', this.secondCheckpoint],
+      ['cp3', this.thirdCheckpoint],
+      ['cp4', this.fourthCheckpoint],
+      ['cp5', this.fifthCheckpoint],
+      ['cp6', this.sixthCheckpoint],
+      ['cp7', this.seventhCheckpoint],
+      ['cp8', this.eighthCheckpoint],
+      ['cp9', this.ninthCheckpoint],
+    ];
+    for (const [id, cp] of cpSlots) {
+      if (cp && cpSet.has(id)) {
+        cp.activated = true;
+        this.player.checkpointReached = true;
+      }
+    }
+
+    const dropSet = new Set(room.claimed_drops ?? []);
+    this.hearts = this.hearts.filter((h) => !dropSet.has(h.id));
+    this.rewardDrops = this.rewardDrops.filter((r) => !dropSet.has(r.id));
+
+    const bosses = room.boss_states ?? {};
+    const applyBoss = (boss: BossState | null, key: BossKey, openGate: () => void) => {
+      if (!boss) return;
+      const st = bosses[key];
+      if (!st) return;
+      boss.hp = Math.max(0, Math.min(boss.maxHp, st.hp));
+      if (st.defeated || boss.hp <= 0) {
+        boss.hp = 0;
+        boss.phase = 'defeated';
+        boss.active = false;
+        openGate();
+      }
+    };
+    applyBoss(this.boss, 'dragon', () => {
+      this.exitGateOpen = 1;
+    });
+    applyBoss(this.minesBoss, 'ore_golem', () => {
+      this.minesExitOpen = 1;
+    });
+    applyBoss(this.candyBoss, 'candy_fly', () => {
+      this.candyExitOpen = 1;
+    });
+  }
+
+  private handleRemotePlayer(p: RemotePlayerPayload): void {
+    const existing = this.remotePlayers.get(p.id);
+    const now = this.worldTime;
+    if (!existing) {
+      this.remotePlayers.set(p.id, {
+        id: p.id,
+        nickname: sanitizeNickname(p.nickname) || 'Лабубу',
+        characterId: p.characterId,
+        x: p.x,
+        y: p.y,
+        targetX: p.x,
+        targetY: p.y,
+        vx: p.vx,
+        vy: p.vy,
+        facing: p.facing,
+        mood: p.mood,
+        runCycle: p.runCycle,
+        earLag: p.earLag,
+        medalSwing: p.medalSwing,
+        scaleX: p.scaleX,
+        scaleY: p.scaleY,
+        blinking: p.blinking,
+        hitFlash: p.hitFlash,
+        grounded: p.grounded,
+        lastSeenAt: now,
+      });
+      return;
+    }
+
+    // Snap if very far (respawn/checkpoint warp)
+    const dist = Math.hypot(p.x - existing.x, p.y - existing.y);
+    if (dist > 320) {
+      existing.x = p.x;
+      existing.y = p.y;
+    }
+    existing.nickname = sanitizeNickname(p.nickname) || existing.nickname;
+    existing.characterId = p.characterId;
+    existing.targetX = p.x;
+    existing.targetY = p.y;
+    existing.vx = p.vx;
+    existing.vy = p.vy;
+    existing.facing = p.facing;
+    existing.mood = p.mood;
+    existing.runCycle = p.runCycle;
+    existing.earLag = p.earLag;
+    existing.medalSwing = p.medalSwing;
+    existing.scaleX = p.scaleX;
+    existing.scaleY = p.scaleY;
+    existing.blinking = p.blinking;
+    existing.hitFlash = p.hitFlash;
+    existing.grounded = p.grounded;
+    existing.lastSeenAt = now;
+  }
+
+  private handleRemoteEntityClaimed(ev: EntityClaimEvent): void {
+    const isOther = ev.byId !== this.multiplayer.getPlayerId();
+    if (ev.kind === 'coin') {
+      const coin = this.coins.find((c) => c.id === ev.entityId);
+      if (coin && !coin.collected) {
+        coin.collected = true;
+        if (isOther) {
+          this.spawnBurst(coin.x, coin.y, 5, '#fde047', 85, 'star');
+        }
+      }
+    } else if (ev.kind === 'crate') {
+      const block = this.blocks.find((b) => b.id === ev.entityId && b.kind === 'crate');
+      if (block && !block.used) {
+        block.used = true;
+        block.bumpTimer = 0.2;
+        if (isOther) {
+          this.spawnBurst(block.x + block.w / 2, block.y, 8, '#facc15', 130, 'star');
+        }
+      }
+    } else if (ev.kind === 'enemy') {
+      const enemy = this.enemies.find((e) => e.id === ev.entityId);
+      if (enemy && enemy.alive) {
+        enemy.alive = false;
+        enemy.koTimer = 0.35;
+        enemy.koVy = -220;
+        enemy.hitFlash = 0.12;
+        if (isOther) {
+          this.spawnBurst(enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, 10, '#fffaf0', 140, 'star');
+          this.spawnFloatingText(enemy.x + enemy.w / 2, enemy.y - 12, ev.byNick, '#fef3c7');
+        }
+      }
+    } else if (ev.kind === 'checkpoint') {
+      const cpMap: Record<string, Checkpoint | null> = {
+        cp1: this.checkpoint,
+        cp2: this.secondCheckpoint,
+        cp3: this.thirdCheckpoint,
+        cp4: this.fourthCheckpoint,
+        cp5: this.fifthCheckpoint,
+        cp6: this.sixthCheckpoint,
+        cp7: this.seventhCheckpoint,
+        cp8: this.eighthCheckpoint,
+        cp9: this.ninthCheckpoint,
+      };
+      const cp = cpMap[ev.entityId];
+      if (cp && !cp.activated) {
+        cp.activated = true;
+        this.unlockedCheckpointIds = unlockCheckpointForMap(this.map, ev.entityId);
+        this.player.checkpointReached = true;
+        this.player.lastCheckpointX = cp.x - this.player.w / 2;
+        this.player.lastCheckpointY = cp.y - this.player.h - 4;
+        if (isOther) {
+          this.spawnBurst(cp.x, cp.y - 60, 12, '#86efac', 150, 'star');
+          this.spawnFloatingText(cp.x, cp.y - 96, `${ev.byNick}: чекпоинт!`, '#bbf7d0');
+        }
+      }
+    } else if (ev.kind === 'drop') {
+      this.hearts = this.hearts.filter((h) => h.id !== ev.entityId);
+      this.rewardDrops = this.rewardDrops.filter((r) => r.id !== ev.entityId);
+    }
+  }
+
+  private handleRemoteBossUpdate(ev: BossUpdateEvent): void {
+    const target =
+      ev.bossKey === 'dragon'
+        ? this.boss
+        : ev.bossKey === 'ore_golem'
+          ? this.minesBoss
+          : this.candyBoss;
+    if (!target) return;
+    target.hp = Math.max(0, Math.min(target.maxHp, ev.hp));
+    target.hitFlash = 0.16;
+    if (ev.defeated || target.hp <= 0) {
+      const wasDefeated = target.phase === 'defeated';
+      target.hp = 0;
+      target.phase = 'defeated';
+      target.active = false;
+      if (!wasDefeated) {
+        const bx = target.x + target.w / 2;
+        const by = target.y + target.h / 2;
+        this.spawnBurst(bx, by, 28, '#facc15', 260, 'star');
+        this.spawnFloatingText(bx, by - 58, `${ev.byNick} победил босса!`, '#a7f3d0');
+        this.audio.playBossVictoryFanfare();
+        if (ev.bossKey === 'dragon') {
+          this.rewardDrops.push(...createBossRewardDrops(bx, by));
+          this.hearts.push({
+            id: 'boss-heart',
+            x: bx,
+            y: by - 24,
+            vx: 0,
+            vy: -320,
+            hover: false,
+            life: 30,
+            maxLife: 30,
+            grounded: false,
+            phase: 0,
+          });
+        } else if (ev.bossKey === 'ore_golem') {
+          this.diamondProjectiles = [];
+          this.rewardDrops.push(...createBossRewardDrops(bx, by));
+        } else if (ev.bossKey === 'candy_fly') {
+          this.cottonProjectiles = [];
+          this.rewardDrops.push(...createBossRewardDrops(bx, by));
+        }
+      }
+      if (ev.bossKey === 'dragon') this.exitGateOpen = Math.max(this.exitGateOpen, 0.05);
+      if (ev.bossKey === 'ore_golem') this.minesExitOpen = Math.max(this.minesExitOpen, 0.05);
+      if (ev.bossKey === 'candy_fly') this.candyExitOpen = Math.max(this.candyExitOpen, 0.05);
+    }
+    this.emitHud(true);
+  }
+
+  private handleRemoteHeartSpawn(heart: HeartPickup): void {
+    if (this.multiplayer.claimedDrops.has(heart.id)) return;
+    if (this.hearts.some((h) => h.id === heart.id)) return;
+    this.hearts.push({ ...heart });
   }
 
   public setStartingHp(hp: 3 | 5 | 7): void {
@@ -610,10 +1016,25 @@ export class LabubuGameEngine {
   }
 
   public startGame(): void {
+    if (this.multiplayer.isConnected() && this.multiplayer.isHost()) {
+      void this.multiplayer.setRoomStateAsHost(
+        this.map.id,
+        'playing',
+        this.selectedCheckpointId,
+        true
+      );
+    }
+    this.startGameInternal(true);
+  }
+
+  private startGameInternal(clearRemotePositions: boolean): void {
     this.audio.unlock();
     this.loadLevelState(this.map.id);
     if (this.selectedCheckpointId !== 'start') {
       this.applyStartCheckpoint(this.selectedCheckpointId);
+    }
+    if (clearRemotePositions) {
+      this.remotePlayers.clear();
     }
     this.clearHeldInputs();
     this.outcome = 'none';
@@ -1347,6 +1768,9 @@ export class LabubuGameEngine {
           const textColor = isParadiseCp ? '#fef9c3' : isStormCp ? '#f5d0fe' : isCandyCp ? '#fbcfe8' : isMineCp ? '#cffafe' : isForestCp ? '#a7f3d0' : '#fef08a';
           this.spawnBurst(cp.x, cp.y - 60, 14, burstColor, 165, 'star');
           this.spawnFloatingText(cp.x, cp.y - 96, label, textColor);
+          if (this.multiplayer.isConnected()) {
+            void this.multiplayer.claimSharedEntity('checkpoint', id, cp.x, cp.y);
+          }
           this.emitHud(true);
         }
       }
@@ -1431,6 +1855,9 @@ export class LabubuGameEngine {
         const by = this.boss.y + 18;
         this.spawnBurst(bx, by, 18, '#facc15', 220, 'star');
         this.spawnFloatingText(bx, by - 24, `БУМ! ${this.boss.hp}/${this.boss.maxHp}`, '#fde047');
+        if (this.multiplayer.isConnected()) {
+          void this.multiplayer.claimBossHit('dragon', this.boss.maxHp, bx, by);
+        }
         this.emitHud(true);
       } else if (bCol === 'defeated') {
         this.audio.playBossVictoryFanfare();
@@ -1455,6 +1882,9 @@ export class LabubuGameEngine {
           grounded: false,
           phase: 0,
         });
+        if (this.multiplayer.isConnected()) {
+          void this.multiplayer.claimBossHit('dragon', this.boss.maxHp, bx, by);
+        }
         this.emitHud(true);
       } else if (bCol === 'hurt') {
         this.audio.playHurt();
@@ -1525,6 +1955,9 @@ export class LabubuGameEngine {
         this.spawnBurst(bx, by, 20, '#67e8f9', 235, 'star');
         this.spawnBurst(bx, by, 10, '#c084fc', 190);
         this.spawnFloatingText(bx, by - 26, `ХРУСТ! ${this.minesBoss.hp}/${this.minesBoss.maxHp}`, '#a5f3fc');
+        if (this.multiplayer.isConnected()) {
+          void this.multiplayer.claimBossHit('ore_golem', this.minesBoss.maxHp, bx, by);
+        }
         this.emitHud(true);
       } else if (mCol === 'defeated') {
         this.audio.playBossVictoryFanfare();
@@ -1554,6 +1987,9 @@ export class LabubuGameEngine {
           grounded: false,
           phase: 0,
         });
+        if (this.multiplayer.isConnected()) {
+          void this.multiplayer.claimBossHit('ore_golem', this.minesBoss.maxHp, bx, by);
+        }
         this.emitHud(true);
       } else if (mCol === 'hurt') {
         this.audio.playHurt();
@@ -1655,6 +2091,9 @@ export class LabubuGameEngine {
         this.spawnBurst(bx, by, 18, '#f472b6', 235, 'star');
         this.spawnBurst(bx, by, 10, '#22d3ee', 190);
         this.spawnFloatingText(bx, by - 26, `ШМЯК! ${this.candyBoss.hp}/${this.candyBoss.maxHp}`, '#f9a8d4');
+        if (this.multiplayer.isConnected()) {
+          void this.multiplayer.claimBossHit('candy_fly', this.candyBoss.maxHp, bx, by);
+        }
         this.emitHud(true);
       } else if (fCol === 'defeated') {
         this.audio.playBossVictoryFanfare();
@@ -1683,6 +2122,9 @@ export class LabubuGameEngine {
           grounded: false,
           phase: 0,
         });
+        if (this.multiplayer.isConnected()) {
+          void this.multiplayer.claimBossHit('candy_fly', this.candyBoss.maxHp, bx, by);
+        }
         this.emitHud(true);
       } else if (fCol === 'dash_hurt') {
         this.audio.playHurt();
@@ -1771,27 +2213,78 @@ export class LabubuGameEngine {
         `+${bonus} монет`,
         '#fde047'
       );
+      if (this.multiplayer.isConnected()) {
+        const crate = events.crateHit;
+        void this.multiplayer
+          .claimSharedEntity('crate', crate.id, crate.x + crate.w / 2, crate.y)
+          .then((won) => {
+            if (!won) {
+              this.player.coins = Math.max(0, this.player.coins - bonus);
+              this.player.gold = Math.max(0, this.player.gold - bonus);
+              this.player.score = Math.max(0, this.player.score - bonus * 100);
+              this.emitHud(true);
+            }
+          });
+      }
     } else if (events.coinsCollected > 0) {
       this.audio.playCoin();
       this.spawnBurst(px, py - 28, 6, '#fde047', 110, 'star');
+      if (this.multiplayer.isConnected() && events.collectedCoinIds) {
+        for (const coinId of events.collectedCoinIds) {
+          const coinObj = this.coins.find((c) => c.id === coinId);
+          const value = coinObj?.value ?? 1;
+          void this.multiplayer
+            .claimSharedEntity('coin', coinId, coinObj?.x, coinObj?.y)
+            .then((won) => {
+              if (!won) {
+                this.player.coins = Math.max(0, this.player.coins - value);
+                this.player.gold = Math.max(0, this.player.gold - value);
+                this.player.score = Math.max(0, this.player.score - 100 * value);
+                this.emitHud(true);
+              }
+            });
+        }
+      }
     }
     if (events.enemyStomped) {
       this.audio.playStomp();
       this.hitstopTimer = 0.045;
       this.trauma = Math.min(1, this.trauma + 0.34);
-      const ex = events.enemyStomped.x + events.enemyStomped.w / 2;
-      const ey = events.enemyStomped.y + events.enemyStomped.h / 2;
+      const stomped = events.enemyStomped;
+      const ex = stomped.x + stomped.w / 2;
+      const ey = stomped.y + stomped.h / 2;
       this.spawnBurst(ex, ey, 14, '#fffaf0', 175, 'star');
       const bonus = 150 * Math.min(this.player.combo, 4);
       this.spawnFloatingText(ex, ey - 16, `+${bonus}`, '#fef08a');
 
-      const dropped = maybeCreateHeartPickup(
-        events.enemyStomped,
-        `heart-${++this.heartCounter}`
-      );
-      if (dropped) {
-        this.hearts.push(dropped);
-        this.spawnBurst(ex, ey - 8, 8, '#fb7185', 110, 'star');
+      const tryDropHeart = () => {
+        const heartId = this.multiplayer.isConnected()
+          ? `heart-${stomped.id}`
+          : `heart-${++this.heartCounter}`;
+        const dropped = maybeCreateHeartPickup(stomped, heartId);
+        if (dropped) {
+          this.hearts.push(dropped);
+          this.spawnBurst(ex, ey - 8, 8, '#fb7185', 110, 'star');
+          if (this.multiplayer.isConnected()) {
+            this.multiplayer.broadcastHeartSpawn(dropped);
+          }
+        }
+      };
+
+      if (this.multiplayer.isConnected()) {
+        void this.multiplayer
+          .claimSharedEntity('enemy', stomped.id, ex, ey)
+          .then((won) => {
+            if (won) {
+              tryDropHeart();
+            } else {
+              this.player.score = Math.max(0, this.player.score - bonus);
+              this.player.stomps = Math.max(0, this.player.stomps - 1);
+              this.emitHud(true);
+            }
+          });
+      } else {
+        tryDropHeart();
       }
     }
 
@@ -1807,6 +2300,11 @@ export class LabubuGameEngine {
         heartRes.healed > 0 ? '+1 ❤' : `+${heartRes.bonusScore}`,
         heartRes.healed > 0 ? '#fda4af' : '#fde047'
       );
+      if (this.multiplayer.isConnected() && heartRes.claimedIds) {
+        for (const hId of heartRes.claimedIds) {
+          void this.multiplayer.claimSharedEntity('drop', hId, heartRes.lastX, heartRes.lastY);
+        }
+      }
     }
 
     // Update & collect boss victory treasure drops
@@ -1828,6 +2326,11 @@ export class LabubuGameEngine {
         `+${rewardRes.score}`,
         rewardRes.hadCrown ? '#fef08a' : '#a5f3fc'
       );
+      if (this.multiplayer.isConnected() && rewardRes.claimedIds) {
+        for (const rId of rewardRes.claimedIds) {
+          void this.multiplayer.claimSharedEntity('drop', rId, rewardRes.lastX, rewardRes.lastY);
+        }
+      }
     }
 
     if (events.checkpointActivated) {
@@ -1835,6 +2338,9 @@ export class LabubuGameEngine {
       this.audio.playCheckpoint();
       this.spawnBurst(this.checkpoint.x, this.checkpoint.y - 60, 14, '#86efac', 165, 'star');
       this.spawnFloatingText(this.checkpoint.x, this.checkpoint.y - 96, 'Чекпоинт!', '#bbf7d0');
+      if (this.multiplayer.isConnected()) {
+        void this.multiplayer.claimSharedEntity('checkpoint', 'cp1', this.checkpoint.x, this.checkpoint.y);
+      }
     }
     if (events.playerHurt) {
       this.audio.playHurt();
@@ -1899,6 +2405,38 @@ export class LabubuGameEngine {
     if (this.camY > 0) {
       this.camY = 0;
       this.camVy = 0;
+    }
+
+    // Smoothly interpolate remote players & broadcast local position at ~20Hz
+    if (this.multiplayer.isConnected()) {
+      const interp = 1 - Math.exp(-16 * dt);
+      for (const [id, rp] of this.remotePlayers) {
+        if (this.worldTime - rp.lastSeenAt > 12) {
+          this.remotePlayers.delete(id);
+          continue;
+        }
+        rp.x += (rp.targetX - rp.x) * interp;
+        rp.y += (rp.targetY - rp.y) * interp;
+      }
+      this.multiplayer.sendPlayerState({
+        characterId: this.characterId,
+        x: Math.round(this.player.x * 10) / 10,
+        y: Math.round(this.player.y * 10) / 10,
+        vx: Math.round(this.player.vx),
+        vy: Math.round(this.player.vy),
+        facing: this.player.facing,
+        mood: this.player.mood,
+        runCycle: Math.round(this.player.runCycle * 100) / 100,
+        earLag: Math.round(this.player.earLag * 100) / 100,
+        medalSwing: Math.round(this.player.medalSwing * 100) / 100,
+        scaleX: Math.round(this.player.scaleX * 100) / 100,
+        scaleY: Math.round(this.player.scaleY * 100) / 100,
+        blinking: this.player.blinkTimer < 0,
+        hitFlash: this.player.hitFlashTimer > 0,
+        grounded: this.player.grounded,
+        hp: this.player.hp,
+        maxHp: this.player.maxHp,
+      });
     }
 
     // Outcome transitions — reach the finish flag past the Mystic Forest!
@@ -1998,6 +2536,8 @@ export class LabubuGameEngine {
       phase: this.phase,
       outcome: this.outcome,
       characterId: this.characterId,
+      nickname: this.nickname,
+      online: this.multiplayer.getSnapshot(),
       mapId: this.map.id,
       mapName: this.map.name,
       biomeName: biome.name,
@@ -2345,6 +2885,45 @@ export class LabubuGameEngine {
       ctx.fill();
     }
 
+    // Remote online teammates rendered behind local player with their nickname tag above head
+    if (this.remotePlayers.size > 0) {
+      for (const rp of this.remotePlayers.values()) {
+        if (rp.x + 60 < visLeft || rp.x - 60 > visRight) continue;
+        const rChar = getCharacterById(rp.characterId);
+        if (rp.grounded) {
+          ctx.fillStyle = 'rgba(45, 31, 24, 0.18)';
+          ctx.beginPath();
+          ctx.ellipse(
+            rp.x + this.player.w / 2,
+            rp.y + this.player.h + 1,
+            17 * rp.scaleX,
+            4.5,
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+        ctx.save();
+        ctx.globalAlpha = 0.92;
+        drawLabubu(ctx, rp.x + this.player.w / 2, rp.y + this.player.h, 0.92, {
+          palette: rChar.palette,
+          mood: rp.mood,
+          facing: rp.facing,
+          runCycle: rp.runCycle,
+          earLag: rp.earLag,
+          medalSwing: rp.medalSwing,
+          scaleX: rp.scaleX,
+          scaleY: rp.scaleY,
+          blinking: rp.blinking,
+          hitFlash: rp.hitFlash,
+          idleTime: this.worldTime,
+        });
+        ctx.restore();
+        this.drawNicknameTag(ctx, rp.x + this.player.w / 2, rp.y - 46, rp.nickname, false);
+      }
+    }
+
     // Selected Labubu player character
     const character = getCharacterById(this.characterId);
     const invulnFlicker =
@@ -2368,6 +2947,18 @@ export class LabubuGameEngine {
           hitFlash: this.player.hitFlashTimer > 0,
           idleTime: this.worldTime,
         }
+      );
+    }
+
+    // Show nickname above local Labubu when set or connected online
+    const localLabel = this.nickname || (this.multiplayer.isConnected() ? this.multiplayer.getDisplayName() : '');
+    if (localLabel && (this.phase === 'playing' || this.phase === 'title')) {
+      this.drawNicknameTag(
+        ctx,
+        this.player.x + this.player.w / 2,
+        this.player.y - 48,
+        localLabel,
+        true
       );
     }
 
@@ -2421,5 +3012,38 @@ export class LabubuGameEngine {
       ctx.fillStyle = `rgba(12, 24, 52, ${tintFactor * 0.24})`;
       ctx.fillRect(0, 0, w, h);
     }
+  }
+
+  private drawNicknameTag(
+    ctx: CanvasRenderingContext2D,
+    centerX: number,
+    y: number,
+    label: string,
+    isSelf: boolean
+  ): void {
+    const clean = label.trim().slice(0, 18);
+    if (!clean) return;
+    ctx.save();
+    ctx.font = '800 13px Rubik, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const textW = ctx.measureText(clean).width;
+    const padX = 8;
+    const boxW = Math.max(36, textW + padX * 2);
+    const boxH = 22;
+    const bx = centerX - boxW / 2;
+    const by = y - boxH / 2;
+
+    ctx.fillStyle = isSelf ? 'rgba(61, 42, 33, 0.88)' : 'rgba(255, 250, 240, 0.92)';
+    ctx.strokeStyle = isSelf ? '#facc15' : '#3d2a21';
+    ctx.lineWidth = isSelf ? 2 : 1.75;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSelf ? '#fffaf0' : '#2d1f18';
+    ctx.fillText(clean, centerX, y + 0.5);
+    ctx.restore();
   }
 }

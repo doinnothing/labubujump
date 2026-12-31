@@ -516,10 +516,31 @@ export interface CheckpointOption {
   progressPercent: number;
 }
 
+export interface OnlinePlayerSummary {
+  id: string;
+  nickname: string;
+  characterId: LabubuId;
+  isHost: boolean;
+  isSelf: boolean;
+}
+
+export interface OnlineSnapshot {
+  configured: boolean;
+  status: 'offline' | 'connecting' | 'connected' | 'error';
+  roomCode: string | null;
+  inviteUrl: string | null;
+  isHost: boolean;
+  roomStatus: 'lobby' | 'playing';
+  players: OnlinePlayerSummary[];
+  error: string | null;
+}
+
 export interface HudSnapshot {
   phase: GamePhase;
   outcome: GameOutcome;
   characterId: LabubuId;
+  nickname: string;
+  online: OnlineSnapshot;
   mapId: string;
   mapName: string;
   biomeName: string;

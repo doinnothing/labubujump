@@ -59,6 +59,7 @@ export interface StepEvents {
   bounced: boolean;
   crateHit: Block | null;
   coinsCollected: number;
+  collectedCoinIds?: string[];
   enemyStomped: Enemy | null;
   playerHurt: boolean;
   fellInPit: boolean;
@@ -591,6 +592,7 @@ export function stepPlayer(
     bounced: false,
     crateHit: null,
     coinsCollected: 0,
+    collectedCoinIds: [],
     enemyStomped: null,
     playerHurt: false,
     fellInPit: false,
@@ -872,6 +874,7 @@ export function stepPlayer(
       player.gold += value;
       player.score += 100 * value;
       events.coinsCollected += value;
+      events.collectedCoinIds?.push(c.id);
     }
   }
 
@@ -1132,6 +1135,7 @@ export interface HeartCollectResult {
   bonusScore: number;
   lastX: number;
   lastY: number;
+  claimedIds?: string[];
 }
 
 export function collectHeartPickups(
@@ -1144,6 +1148,7 @@ export function collectHeartPickups(
     bonusScore: 0,
     lastX: 0,
     lastY: 0,
+    claimedIds: [],
   };
   const pcx = player.x + player.w / 2;
   const pcy = player.y + player.h / 2;
@@ -1156,6 +1161,7 @@ export function collectHeartPickups(
       result.collected += 1;
       result.lastX = h.x;
       result.lastY = h.y;
+      result.claimedIds?.push(h.id);
       if (player.hp < player.maxHp) {
         player.hp = Math.min(player.maxHp, player.hp + 1);
         result.healed += 1;
@@ -1219,12 +1225,13 @@ export function updateRewardDrops(
 export function collectRewardDrops(
   player: PlayerState,
   drops: RewardDrop[]
-): { count: number; score: number; lastX: number; lastY: number; hadCrown: boolean } {
+): { count: number; score: number; lastX: number; lastY: number; hadCrown: boolean; claimedIds?: string[] } {
   let count = 0;
   let score = 0;
   let lastX = 0;
   let lastY = 0;
   let hadCrown = false;
+  const claimedIds: string[] = [];
   const pcx = player.x + player.w / 2;
   const pcy = player.y + player.h / 2;
 
@@ -1237,12 +1244,13 @@ export function collectRewardDrops(
       score += r.scoreValue;
       lastX = r.x;
       lastY = r.y;
+      claimedIds.push(r.id);
       if (r.kind === 'crown') hadCrown = true;
       player.score += r.scoreValue;
       drops.splice(i, 1);
     }
   }
-  return { count, score, lastX, lastY, hadCrown };
+  return { count, score, lastX, lastY, hadCrown, claimedIds };
 }
 
 export function revivePlayerAtCheckpoint(player: PlayerState): void {
