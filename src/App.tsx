@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Heart, Pause, Play, RotateCcw, Store, Volume2, VolumeX, ArrowLeft, ArrowRight, ArrowUp, Zap } from 'lucide-react';
+import { Flag, Heart, Pause, Play, RotateCcw, Store, Volume2, VolumeX, ArrowLeft, ArrowRight, ArrowUp, Zap } from 'lucide-react';
 import { CharacterSelectCard } from './components/CharacterSelectCard';
+import { CheckpointModal } from './components/CheckpointModal';
 import { ShopModal } from './components/ShopModal';
+import { getMapCheckpoints } from './game/checkpoints';
 import { LABUBU_CHARACTERS, getCharacterById } from './game/characters';
 import { LabubuGameEngine } from './game/engine';
 import { MAPS } from './game/maps';
@@ -122,6 +124,9 @@ const INITIAL_HUD: HudSnapshot = {
   damageTaken: 0,
   stomps: 0,
   checkpointReached: false,
+  selectedCheckpointId: 'start',
+  unlockedCheckpointIds: ['start'],
+  startCheckpointLabel: 'Старт',
   isNewBest: false,
   canRevive: true,
   reviveUsed: false,
@@ -131,6 +136,7 @@ export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<LabubuGameEngine | null>(null);
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [checkpointModalOpen, setCheckpointModalOpen] = useState(false);
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -156,6 +162,7 @@ export default function App() {
   const unlockedMaps = MAPS.filter((m) => m.unlocked);
   const currentMapIndex = unlockedMaps.findIndex((m) => m.id === hud.mapId);
   const activeMap = unlockedMaps[currentMapIndex] ?? unlockedMaps[0];
+  const activeMapCheckpoints = getMapCheckpoints(activeMap);
   const nextMap =
     currentMapIndex >= 0 && currentMapIndex + 1 < unlockedMaps.length
       ? unlockedMaps[currentMapIndex + 1]
@@ -217,9 +224,25 @@ export default function App() {
               {/* Map & Starting HP */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <span className="font-display text-sm font-bold text-[#2d1f18] px-0.5">
-                    Уровень
-                  </span>
+                  <div className="flex items-baseline justify-between gap-2 px-0.5">
+                    <span className="font-display text-sm font-bold text-[#2d1f18]">
+                      Уровень
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="open-checkpoint-btn"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        setCheckpointModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-extrabold text-[#5c4033] hover:text-[#2d1f18] underline decoration-[#5c4033]/40 hover:decoration-[#2d1f18] underline-offset-2 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                    >
+                      <Flag className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {hud.startCheckpointLabel} · {hud.unlockedCheckpointIds.length}/{activeMapCheckpoints.length}
+                      </span>
+                    </button>
+                  </div>
                   <div className="flex flex-col gap-1.5">
                     {unlockedMaps.map((m, idx) => (
                       <button
@@ -307,6 +330,17 @@ export default function App() {
               Стрелки — бег · ↑ Прыжок (×2) · ⚡ Рывок
             </span>
           </div>
+          {/* CHECKPOINT PICKER MODAL */}
+          {checkpointModalOpen && (
+            <CheckpointModal
+              mapName={activeMap.name}
+              checkpoints={activeMapCheckpoints}
+              unlockedIds={hud.unlockedCheckpointIds}
+              selectedId={hud.selectedCheckpointId}
+              onSelect={(id) => engineRef.current?.setStartCheckpoint(id)}
+              onClose={() => setCheckpointModalOpen(false)}
+            />
+          )}
         </div>
       )}
 
@@ -593,7 +627,10 @@ export default function App() {
                 Пауза
               </h2>
               <p className="text-sm font-bold text-[#685245] mt-1">
-                {hud.mapName} · {activeChar.name}
+                {hud.mapName}
+                {hud.selectedCheckpointId !== 'start' ? ` · ${hud.startCheckpointLabel}` : ''}
+                {' · '}
+                {activeChar.name}
               </p>
             </div>
             <div className="flex flex-col gap-2.5">

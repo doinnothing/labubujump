@@ -53,7 +53,7 @@ export interface Block {
   w: number;
   h: number;
   kind: BlockKind;
-  style?: 'default' | 'castle' | 'forest' | 'mines' | 'candy' | 'candy_storm';
+  style?: 'default' | 'castle' | 'forest' | 'mines' | 'candy' | 'candy_storm' | 'paradise';
   /** If true, player can jump up through from underneath while top remains solid (enemies remain blocked) */
   oneWay?: boolean;
   used?: boolean;
@@ -218,7 +218,7 @@ export interface MovingPlatform {
   phase: number;
   vx: number;
   vy: number;
-  style?: 'default' | 'castle' | 'forest' | 'mines' | 'candy' | 'candy_storm';
+  style?: 'default' | 'castle' | 'forest' | 'mines' | 'candy' | 'candy_storm' | 'paradise';
 }
 
 export interface Coin {
@@ -305,7 +305,10 @@ export type EnemyKind =
   | 'lollipop_hopper'
   | 'dark_gummy_bear'
   | 'storm_puff'
-  | 'licorice_hopper';
+  | 'licorice_hopper'
+  | 'garden_beetle'
+  | 'cherub_puff'
+  | 'lotus_hopper';
 
 export interface Enemy {
   id: string;
@@ -380,7 +383,15 @@ export interface PropDecor {
     | 'dark_macaron'
     | 'storm_bush'
     | 'storm_sign'
-    | 'dark_cupcake';
+    | 'dark_cupcake'
+    | 'paradise_tree'
+    | 'marble_arch'
+    | 'fountain'
+    | 'rose_bush'
+    | 'golden_lantern'
+    | 'blossom_pillar'
+    | 'paradise_sign'
+    | 'sun_statue';
   scale: number;
   variant: number;
 }
@@ -496,6 +507,15 @@ export interface PlayerState {
   checkpointReached: boolean;
 }
 
+export interface CheckpointOption {
+  id: string;
+  label: string;
+  biomeName: string;
+  x: number;
+  y: number;
+  progressPercent: number;
+}
+
 export interface HudSnapshot {
   phase: GamePhase;
   outcome: GameOutcome;
@@ -528,6 +548,9 @@ export interface HudSnapshot {
   damageTaken: number;
   stomps: number;
   checkpointReached: boolean;
+  selectedCheckpointId: string;
+  unlockedCheckpointIds: string[];
+  startCheckpointLabel: string;
   isNewBest: boolean;
   canRevive: boolean;
   reviveUsed: boolean;

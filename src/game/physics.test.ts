@@ -14,6 +14,12 @@ import {
   updateDiamondProjectiles,
 } from './boss';
 import { LABUBU_CHARACTERS } from './characters';
+import {
+  getMapCheckpoints,
+  getUnlockedCheckpointIds,
+  unlockCheckpointForMap,
+  type CheckpointStorageLike,
+} from './checkpoints';
 import { getDayNightState } from './dayNight';
 import { MAPS } from './maps';
 import { selectMusicMode } from './music';
@@ -1133,8 +1139,8 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.equal(level2.id, 'candy-clouds');
   assert.equal(level2.unlocked, true);
   assert.equal(level2.biomeMode, 'candy');
-  assert.equal(level2.worldWidth, 27060);
-  assert.equal(level2.goal.x, 26780);
+  assert.equal(level2.worldWidth, 32860);
+  assert.equal(level2.goal.x, 32460);
   assert.equal(level2.difficulty, 'Средний');
 
   // No lava or piranha rivers in Level 2, and it hosts the dedicated Candy Fly boss arena
@@ -1163,7 +1169,7 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.equal(level2.merchants[0].x, 11460);
   assert.equal(level2.merchants[0].y, 506);
 
-  // Seven scenic checkpoints spaced across both biomes and before the boss arena
+  // Nine scenic checkpoints spaced across candy, storm, boss pre-terrace, and Paradise Gardens
   assert.equal(level2.checkpoint.x, 3100);
   assert.equal(level2.secondCheckpoint?.x, 6120);
   assert.equal(level2.thirdCheckpoint?.x, 9020);
@@ -1171,8 +1177,10 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.equal(level2.fifthCheckpoint?.x, 15360);
   assert.equal(level2.sixthCheckpoint?.x, 18520);
   assert.equal(level2.seventhCheckpoint?.x, 24455);
+  assert.equal(level2.eighthCheckpoint?.x, 26820);
+  assert.equal(level2.ninthCheckpoint?.x, 29920);
 
-  // Distinct multi-elevation cloud design (not a single flat ground plane)
+  // Distinct multi-elevation cloud & marble terrace design (not a single flat ground plane)
   const grounds = level2.blocks
     .filter((b) => b.kind === 'ground')
     .sort((a, b) => a.x - b.x);
@@ -1182,19 +1190,31 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
     `Expected varied ground island heights (>= 8), got ${distinctGroundHeights.size}`
   );
 
-  // All blocks and moving platforms use candy or candy_storm styling
-  assert.ok(level2.blocks.every((b) => b.style === 'candy' || b.style === 'candy_storm'));
-  assert.ok(level2.movingPlatforms.every((p) => p.style === 'candy' || p.style === 'candy_storm'));
+  // All blocks and moving platforms use candy, candy_storm, or paradise styling
   assert.ok(
-    level2.blocks.filter((b) => b.x >= 11995).every((b) => b.style === 'candy_storm'),
+    level2.blocks.every((b) => b.style === 'candy' || b.style === 'candy_storm' || b.style === 'paradise')
+  );
+  assert.ok(
+    level2.movingPlatforms.every((p) => p.style === 'candy' || p.style === 'candy_storm' || p.style === 'paradise')
+  );
+  assert.ok(
+    level2.blocks.filter((b) => b.x >= 11995 && b.x < 26520).every((b) => b.style === 'candy_storm'),
     'All storm biome blocks should use candy_storm style'
   );
   assert.ok(
-    level2.movingPlatforms.filter((p) => p.baseX >= 11995).every((p) => p.style === 'candy_storm'),
+    level2.blocks.filter((b) => b.x >= 26520).every((b) => b.style === 'paradise'),
+    'All Paradise Gardens blocks should use paradise style'
+  );
+  assert.ok(
+    level2.movingPlatforms.filter((p) => p.baseX >= 11995 && p.baseX < 26520).every((p) => p.style === 'candy_storm'),
     'All storm biome moving platforms should use candy_storm style'
   );
+  assert.ok(
+    level2.movingPlatforms.filter((p) => p.baseX >= 26520).every((p) => p.style === 'paradise'),
+    'All Paradise Gardens moving platforms should use paradise style'
+  );
 
-  // All 3 pastel candy enemies and all 3 dark storm enemies are present
+  // All 3 pastel candy, 3 dark storm, and 3 paradise garden enemies are present
   const kinds = new Set(level2.enemies.map((e) => e.kind));
   assert.ok(kinds.has('gummy_bear'));
   assert.ok(kinds.has('candy_puff'));
@@ -1202,25 +1222,30 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.ok(kinds.has('dark_gummy_bear'));
   assert.ok(kinds.has('storm_puff'));
   assert.ok(kinds.has('licorice_hopper'));
+  assert.ok(kinds.has('garden_beetle'));
+  assert.ok(kinds.has('cherub_puff'));
+  assert.ok(kinds.has('lotus_hopper'));
 
   const pastelCount = level2.enemies.filter((e) => e.x < 11900).length;
-  const stormCount = level2.enemies.filter((e) => e.x >= 11900).length;
+  const stormCount = level2.enemies.filter((e) => e.x >= 11900 && e.x < 26520).length;
+  const paradiseCount = level2.enemies.filter((e) => e.x >= 26520).length;
   assert.ok(stormCount > pastelCount, `Expected storm enemies (${stormCount}) > pastel (${pastelCount})`);
+  assert.ok(paradiseCount >= 12, `Expected >= 12 Paradise Gardens enemies, got ${paradiseCount}`);
 
-  // Every ground-to-ground gap is comfortably jumpable or bridged by moving platforms / floating islands
-  const oneWays = level2.blocks.filter((b) => b.oneWay);
+  // Every ground-to-ground gap is comfortably jumpable or bridged by moving platforms / floating islands / columns
+  const bridgeBlocks = level2.blocks.filter((b) => b.oneWay || b.kind === 'pipe');
   for (let i = 1; i < grounds.length; i++) {
     const prevEnd = grounds[i - 1].x + grounds[i - 1].w;
     const nextStart = grounds[i].x;
     const gap = nextStart - prevEnd;
-    const maxEasyGap = nextStart >= 11900 ? 190 : 140;
+    const maxEasyGap = nextStart >= 11900 && nextStart < 26520 ? 190 : 140;
     if (gap > maxEasyGap) {
       const spans = [
         ...level2.movingPlatforms.map((mp) => ({
           start: mp.baseX - mp.rangeX,
           end: mp.baseX + mp.w + mp.rangeX,
         })),
-        ...oneWays.map((b) => ({ start: b.x, end: b.x + b.w })),
+        ...bridgeBlocks.map((b) => ({ start: b.x, end: b.x + b.w })),
       ].sort((a, b) => a.start - b.start);
       let coveredUntil = prevEnd;
       const maxHop = 175;
@@ -1251,14 +1276,22 @@ test('candy biomes, storm biomes, music modes, and candy enemies behave properly
   assert.equal(getCandyBiomeAtX(19000).name, 'Чёрный зефир');
   assert.equal(getCandyBiomeAtX(21000).name, 'Эпицентр бури');
   assert.equal(getCandyBiomeAtX(25000).name, 'Гнездо мухи');
+  assert.equal(getCandyBiomeAtX(27000).name, 'Райские сады');
+  assert.equal(getCandyBiomeAtX(29200).name, 'Золотая терраса');
+  assert.equal(getCandyBiomeAtX(31500).name, 'Долина фонтанов');
   assert.equal(getCandyBiomeAtX(100).candy, 1);
   assert.equal(getCandyBiomeAtX(100).candyStorm, 0);
+  assert.equal(getCandyBiomeAtX(100).paradise, 0);
   assert.ok(getCandyBiomeAtX(11890).candyStorm > 0 && getCandyBiomeAtX(11890).candyStorm < 1);
   assert.equal(getCandyBiomeAtX(12500).candyStorm, 1);
+  assert.equal(getCandyBiomeAtX(27000).paradise, 1);
+  assert.equal(getCandyBiomeAtX(27000).candyStorm, 0);
   assert.equal(getBiomeBlendAtX(100).candy, 0);
 
   assert.equal(selectMusicMode('playing', false, false, false, false, true, false), 'candy');
   assert.equal(selectMusicMode('playing', false, false, false, false, true, true), 'candy_storm');
+  assert.equal(selectMusicMode('playing', false, false, false, false, true, false, true), 'paradise');
+  assert.equal(selectMusicMode('playing', false, true, false, false, true, false, true), 'boss');
   assert.equal(selectMusicMode('playing', false, true, false, false, true, true), 'boss');
   assert.equal(selectMusicMode('title', false, false, false, false, true, true), 'off');
 
@@ -1361,6 +1394,59 @@ test('candy biomes, storm biomes, music modes, and candy enemies behave properly
   const stormDrop = maybeCreateHeartPickup(stormPuff, 'h-storm-puff', () => 0.01);
   assert.ok(stormDrop);
   assert.equal(stormDrop.hover, true, 'storm_puff heart drops should hover');
+
+  const gardenBeetle = {
+    id: 'tgb',
+    kind: 'garden_beetle' as const,
+    x: 200,
+    y: 480,
+    w: 44,
+    h: 36,
+    vx: 0,
+    vy: 0,
+    minX: 100,
+    maxX: 300,
+    baseY: 480,
+    phase: 0,
+    alive: true,
+    koTimer: 0,
+    koVy: 0,
+    dir: 1 as const,
+    telegraphTimer: 0,
+    grounded: true,
+    hitFlash: 0,
+  };
+  const cherubPuff = {
+    ...gardenBeetle,
+    id: 'tcp',
+    kind: 'cherub_puff' as const,
+    y: 340,
+    w: 48,
+    h: 38,
+    baseY: 340,
+    dir: -1 as const,
+    grounded: false,
+  };
+  const lotusHopper = {
+    ...gardenBeetle,
+    id: 'tlh',
+    kind: 'lotus_hopper' as const,
+    y: 440,
+    w: 42,
+    h: 44,
+    baseY: 440,
+    phase: 1.5,
+    hopTimer: 0.01,
+  };
+
+  updateEnemies([gardenBeetle, cherubPuff, lotusHopper], 0.05, 1.0);
+  assert.ok(gardenBeetle.x > 200, 'garden_beetle should patrol calmly forward');
+  assert.ok(cherubPuff.x < 200, 'cherub_puff should float gently forward');
+  assert.ok(lotusHopper.telegraphTimer > 0, 'lotus_hopper should telegraph before hopping');
+
+  const cherubDrop = maybeCreateHeartPickup(cherubPuff, 'h-cherub', () => 0.01);
+  assert.ok(cherubDrop);
+  assert.equal(cherubDrop.hover, true, 'cherub_puff heart drops should hover');
 });
 
 test('Candy Fly boss has 10 HP, shoots cotton candy, pauses 1s before dashing for 2 HP damage', () => {
@@ -1467,5 +1553,68 @@ test('Candy Fly boss has 10 HP, shoots cotton candy, pauses 1s before dashing fo
       assert.equal(fly.phase, 'defeated');
     }
   }
+});
+
+test('checkpoint registry lists all 10 spots per level, unlocks sequentially, isolates maps, and survives bad storage', () => {
+  const memory = new Map<string, string>();
+  const storage: CheckpointStorageLike = {
+    getItem: (k) => memory.get(k) ?? null,
+    setItem: (k, v) => {
+      memory.set(k, v);
+    },
+  };
+
+  const level1 = MAPS[0];
+  const level2 = MAPS[1];
+
+  const l1List = getMapCheckpoints(level1);
+  const l2List = getMapCheckpoints(level2);
+  assert.equal(l1List.length, 10);
+  assert.equal(l2List.length, 10);
+  assert.equal(l1List[0].id, 'start');
+  assert.equal(l1List[0].progressPercent, 0);
+  assert.equal(l1List[2].label, 'Замок');
+  assert.equal(l1List[4].label, 'Лес');
+  assert.equal(l2List[4].label, 'Шторм');
+  assert.equal(l2List[7].label, 'Гнездо');
+  assert.equal(l2List[8].label, 'Сады');
+  assert.equal(l2List[9].label, 'Роща');
+
+  // Verify boss-gate boundary expectations for skipping past defeated bosses
+  assert.ok(l1List[3].x < level1.castle!.arenaEndX);
+  assert.ok(l1List[4].x >= level1.castle!.arenaEndX);
+  assert.ok(l2List[7].x < level2.candyArena!.arenaEndX);
+  assert.ok(l2List[8].x >= level2.candyArena!.arenaEndX);
+
+  // Initially only 'start' is unlocked on both maps
+  assert.deepEqual(getUnlockedCheckpointIds(level1, storage), ['start']);
+  assert.deepEqual(getUnlockedCheckpointIds(level2, storage), ['start']);
+
+  // Unlocking cp4 on Level 1 unlocks start..cp4 and keeps Level 2 untouched
+  const unlockedL1 = unlockCheckpointForMap(level1, 'cp4', storage);
+  assert.deepEqual(unlockedL1, ['start', 'cp1', 'cp2', 'cp3', 'cp4']);
+  assert.deepEqual(getUnlockedCheckpointIds(level1, storage), ['start', 'cp1', 'cp2', 'cp3', 'cp4']);
+  assert.deepEqual(getUnlockedCheckpointIds(level2, storage), ['start']);
+
+  // Unlocking cp8 (Paradise Gardens) on Level 2 persists independently
+  unlockCheckpointForMap(level2, 'cp8', storage);
+  assert.deepEqual(getUnlockedCheckpointIds(level2, storage), [
+    'start',
+    'cp1',
+    'cp2',
+    'cp3',
+    'cp4',
+    'cp5',
+    'cp6',
+    'cp7',
+    'cp8',
+  ]);
+
+  // Corrupted JSON storage falls back gracefully to ['start']
+  const badStorage: CheckpointStorageLike = {
+    getItem: () => '{broken json',
+    setItem: () => {},
+  };
+  assert.deepEqual(getUnlockedCheckpointIds(level1, badStorage), ['start']);
 });
 

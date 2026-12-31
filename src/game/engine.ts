@@ -1,6 +1,12 @@
 import { GameAudio } from './audio';
 import { getBiomeBlendAtX, getCandyBiomeAtX } from './biomes';
 import {
+  getCheckpointLabel,
+  getMapCheckpoints,
+  getUnlockedCheckpointIds,
+  unlockCheckpointForMap,
+} from './checkpoints';
+import {
   drawCandyCheckpoint,
   drawCandyFlyBoss,
   drawCandyGoalFlag,
@@ -11,6 +17,12 @@ import {
   drawCandyStormSkyAndParallax,
   drawCottonProjectile,
 } from './drawCandy';
+import {
+  drawParadiseAmbientPetals,
+  drawParadiseCheckpoint,
+  drawParadiseGoalFlag,
+  drawParadiseSkyAndParallax,
+} from './drawParadise';
 import {
   createBossState,
   resolvePlayerBossCollision,
@@ -177,6 +189,8 @@ export class LabubuGameEngine {
   private outcome: GameOutcome = 'none';
   private characterId: LabubuId = 'cocoa';
   private startingHp: 3 | 5 | 7 = 3;
+  private selectedCheckpointId = 'start';
+  private unlockedCheckpointIds: string[] = ['start'];
   private map: MapDefinition = getMapById('sunny-meadow');
 
   private blocks: Block[] = [];
@@ -435,6 +449,15 @@ export class LabubuGameEngine {
         } else if (warp === 'candy-boss' && this.map.candyArena) {
           this.warpPlayer(this.map.candyArena.arenaStartX + 120, this.map.candyArena.floorY - PHYSICS.playerH);
           this.emitHud(true);
+        } else if (warp === 'paradise' && this.map.biomeMode === 'candy') {
+          if (this.candyBoss) {
+            this.candyBoss.active = true;
+            this.candyBoss.hp = 0;
+            this.candyBoss.phase = 'defeated';
+          }
+          this.candyExitOpen = 1;
+          this.warpPlayer(26620, 484 - PHYSICS.playerH);
+          this.emitHud(true);
         }
         this.syncMusicMode();
       }
@@ -494,8 +517,17 @@ export class LabubuGameEngine {
     this.emitHud(true);
   }
 
+  public setStartCheckpoint(checkpointId: string): void {
+    const unlocked = getUnlockedCheckpointIds(this.map);
+    this.unlockedCheckpointIds = unlocked;
+    if (!unlocked.includes(checkpointId)) return;
+    this.selectedCheckpointId = checkpointId;
+    this.emitHud(true);
+  }
+
   public setMap(mapId: string): void {
     this.map = getMapById(mapId);
+    this.selectedCheckpointId = 'start';
     this.loadLevelState(this.map.id);
     this.syncMusicMode();
     this.emitHud(true);
@@ -503,6 +535,7 @@ export class LabubuGameEngine {
 
   public playMap(mapId: string): void {
     this.map = getMapById(mapId);
+    this.selectedCheckpointId = 'start';
     this.startGame();
   }
 
@@ -515,9 +548,73 @@ export class LabubuGameEngine {
     this.emitHud(true);
   }
 
+  private applyStartCheckpoint(checkpointId: string): void {
+    const options = getMapCheckpoints(this.map);
+    const targetIdx = options.findIndex((c) => c.id === checkpointId);
+    if (targetIdx <= 0) return;
+    const target = options[targetIdx];
+
+    const cpSlots: Array<[string, Checkpoint | null]> = [
+      ['cp1', this.checkpoint],
+      ['cp2', this.secondCheckpoint],
+      ['cp3', this.thirdCheckpoint],
+      ['cp4', this.fourthCheckpoint],
+      ['cp5', this.fifthCheckpoint],
+      ['cp6', this.sixthCheckpoint],
+      ['cp7', this.seventhCheckpoint],
+      ['cp8', this.eighthCheckpoint],
+      ['cp9', this.ninthCheckpoint],
+    ];
+    for (const [id, cp] of cpSlots) {
+      if (!cp) continue;
+      const idx = options.findIndex((c) => c.id === id);
+      if (idx >= 0 && idx <= targetIdx) {
+        cp.activated = true;
+      }
+    }
+
+    // Automatically open any boss arenas and exit gates located behind the chosen checkpoint
+    if (this.map.castle && this.boss && target.x >= this.map.castle.arenaEndX) {
+      this.boss.hp = 0;
+      this.boss.phase = 'defeated';
+      this.boss.active = false;
+      this.exitGateOpen = 1;
+    }
+    if (this.map.minesArena && this.minesBoss && target.x >= this.map.minesArena.arenaEndX) {
+      this.minesBoss.hp = 0;
+      this.minesBoss.phase = 'defeated';
+      this.minesBoss.active = false;
+      this.minesExitOpen = 1;
+    }
+    if (this.map.candyArena && this.candyBoss && target.x >= this.map.candyArena.arenaEndX) {
+      this.candyBoss.hp = 0;
+      this.candyBoss.phase = 'defeated';
+      this.candyBoss.active = false;
+      this.candyExitOpen = 1;
+    }
+
+    const spawnX = target.x - this.player.w / 2;
+    const spawnY = target.y - this.player.h - 4;
+    this.player.x = spawnX;
+    this.player.y = spawnY;
+    this.player.lastCheckpointX = spawnX;
+    this.player.lastCheckpointY = spawnY;
+    this.player.checkpointReached = true;
+
+    const viewWorldW = this.viewW / Math.max(0.5, this.worldScale);
+    const maxCamX = Math.max(0, this.map.worldWidth - viewWorldW);
+    this.camX = Math.max(0, Math.min(maxCamX, spawnX - viewWorldW * 0.28));
+    this.camVx = 0;
+    this.camY = 0;
+    this.camVy = 0;
+  }
+
   public startGame(): void {
     this.audio.unlock();
     this.loadLevelState(this.map.id);
+    if (this.selectedCheckpointId !== 'start') {
+      this.applyStartCheckpoint(this.selectedCheckpointId);
+    }
     this.clearHeldInputs();
     this.outcome = 'none';
     this.isNewBest = false;
@@ -743,7 +840,8 @@ export class LabubuGameEngine {
         e.kind !== 'wisp' &&
         e.kind !== 'bat' &&
         e.kind !== 'candy_puff' &&
-        e.kind !== 'storm_puff',
+        e.kind !== 'storm_puff' &&
+        e.kind !== 'cherub_puff',
       hitFlash: 0,
     }));
     this.checkpoint = {
@@ -805,6 +903,11 @@ export class LabubuGameEngine {
       }
     } catch {
       // Ignore storage errors
+    }
+
+    this.unlockedCheckpointIds = getUnlockedCheckpointIds(this.map);
+    if (!this.unlockedCheckpointIds.includes(this.selectedCheckpointId)) {
+      this.selectedCheckpointId = 'start';
     }
 
     this.player = createInitialPlayer(this.map.spawnX, this.map.spawnY, this.startingHp);
@@ -1214,32 +1317,34 @@ export class LabubuGameEngine {
       }
     }
 
-    // Castle entrance, Shadow Tower, Mystic Forest, Ruins, Whispering Thicket, Mines & Storm checkpoints
-    for (const [cp, label] of [
-      [this.secondCheckpoint, this.map.biomeMode === 'candy' ? 'Конфетки!' : 'Замок!'],
-      [this.thirdCheckpoint, this.map.biomeMode === 'candy' ? 'Пик!' : 'Башня!'],
-      [this.fourthCheckpoint, this.map.biomeMode === 'candy' ? 'Шторм!' : 'Лес!'],
-      [this.fifthCheckpoint, this.map.biomeMode === 'candy' ? 'Гроза!' : 'Руины!'],
-      [this.sixthCheckpoint, this.map.biomeMode === 'candy' ? 'Вихрь!' : 'Чаща!'],
-      [this.seventhCheckpoint, this.map.biomeMode === 'candy' ? 'Гнездо!' : 'Шахты!'],
-      [this.eighthCheckpoint, 'Гроты!'],
-      [this.ninthCheckpoint, 'Копи!'],
+    // Castle entrance, Shadow Tower, Mystic Forest, Ruins, Whispering Thicket, Mines, Storm & Paradise checkpoints
+    for (const [id, cp, label] of [
+      ['cp2', this.secondCheckpoint, this.map.biomeMode === 'candy' ? 'Конфетки!' : 'Замок!'],
+      ['cp3', this.thirdCheckpoint, this.map.biomeMode === 'candy' ? 'Пик!' : 'Башня!'],
+      ['cp4', this.fourthCheckpoint, this.map.biomeMode === 'candy' ? 'Шторм!' : 'Лес!'],
+      ['cp5', this.fifthCheckpoint, this.map.biomeMode === 'candy' ? 'Гроза!' : 'Руины!'],
+      ['cp6', this.sixthCheckpoint, this.map.biomeMode === 'candy' ? 'Вихрь!' : 'Чаща!'],
+      ['cp7', this.seventhCheckpoint, this.map.biomeMode === 'candy' ? 'Гнездо!' : 'Шахты!'],
+      ['cp8', this.eighthCheckpoint, this.map.biomeMode === 'candy' ? 'Сады!' : 'Гроты!'],
+      ['cp9', this.ninthCheckpoint, this.map.biomeMode === 'candy' ? 'Роща!' : 'Копи!'],
     ] as const) {
       if (cp && !cp.activated) {
         const pcx = this.player.x + this.player.w / 2;
         if (Math.abs(pcx - cp.x) <= 96) {
           cp.activated = true;
+          this.unlockedCheckpointIds = unlockCheckpointForMap(this.map, id);
           this.player.checkpointReached = true;
           this.player.lastCheckpointX = cp.x - this.player.w / 2;
           this.player.lastCheckpointY = cp.y - this.player.h - 4;
           this.player.score += 250;
           this.audio.playCheckpoint();
+          const isParadiseCp = label === 'Сады!' || label === 'Роща!';
           const isStormCp = label === 'Шторм!' || label === 'Гроза!' || label === 'Вихрь!' || label === 'Гнездо!';
           const isCandyCp = label === 'Конфетки!' || label === 'Пик!';
           const isForestCp = label === 'Лес!' || label === 'Руины!' || label === 'Чаща!';
           const isMineCp = label === 'Шахты!' || label === 'Гроты!' || label === 'Копи!';
-          const burstColor = isStormCp ? '#22d3ee' : isCandyCp ? '#f9a8d4' : isMineCp ? '#67e8f9' : isForestCp ? '#6ee7b7' : '#fde047';
-          const textColor = isStormCp ? '#f5d0fe' : isCandyCp ? '#fbcfe8' : isMineCp ? '#cffafe' : isForestCp ? '#a7f3d0' : '#fef08a';
+          const burstColor = isParadiseCp ? '#facc15' : isStormCp ? '#22d3ee' : isCandyCp ? '#f9a8d4' : isMineCp ? '#67e8f9' : isForestCp ? '#6ee7b7' : '#fde047';
+          const textColor = isParadiseCp ? '#fef9c3' : isStormCp ? '#f5d0fe' : isCandyCp ? '#fbcfe8' : isMineCp ? '#cffafe' : isForestCp ? '#a7f3d0' : '#fef08a';
           this.spawnBurst(cp.x, cp.y - 60, 14, burstColor, 165, 'star');
           this.spawnFloatingText(cp.x, cp.y - 96, label, textColor);
           this.emitHud(true);
@@ -1726,6 +1831,7 @@ export class LabubuGameEngine {
     }
 
     if (events.checkpointActivated) {
+      this.unlockedCheckpointIds = unlockCheckpointForMap(this.map, 'cp1');
       this.audio.playCheckpoint();
       this.spawnBurst(this.checkpoint.x, this.checkpoint.y - 60, 14, '#86efac', 165, 'star');
       this.spawnFloatingText(this.checkpoint.x, this.checkpoint.y - 96, 'Чекпоинт!', '#bbf7d0');
@@ -1850,9 +1956,10 @@ export class LabubuGameEngine {
     const inMines = biome.mines >= 0.5;
     const inCandy = biome.candy >= 0.5;
     const inCandyStorm = biome.candyStorm >= 0.5;
+    const inParadise = biome.paradise >= 0.5;
     const bossActive = Boolean(this.getActiveBoss());
     this.audio.setMusicMode(
-      selectMusicMode(this.phase, inCastle, bossActive, inForest, inMines, inCandy, inCandyStorm)
+      selectMusicMode(this.phase, inCastle, bossActive, inForest, inMines, inCandy, inCandyStorm, inParadise)
     );
   }
 
@@ -1918,6 +2025,9 @@ export class LabubuGameEngine {
       damageTaken: this.player.damageTaken,
       stomps: this.player.stomps,
       checkpointReached: this.player.checkpointReached,
+      selectedCheckpointId: this.selectedCheckpointId,
+      unlockedCheckpointIds: [...this.unlockedCheckpointIds],
+      startCheckpointLabel: getCheckpointLabel(this.map, this.selectedCheckpointId),
       isNewBest: this.isNewBest,
       canRevive: !this.reviveUsed,
       reviveUsed: this.reviveUsed,
@@ -1948,6 +2058,9 @@ export class LabubuGameEngine {
       drawCandySkyAndParallax(ctx, w, h, this.camX, this.worldTime);
       if (biome.candyStorm > 0.01) {
         drawCandyStormSkyAndParallax(ctx, w, h, this.camX, this.worldTime, biome.candyStorm);
+      }
+      if (biome.paradise > 0.01) {
+        drawParadiseSkyAndParallax(ctx, w, h, this.camX, this.worldTime, biome.paradise);
       }
     } else {
       drawSkyAndParallax(ctx, w, h, this.camX, this.worldTime, this.map, dayNight, biome);
@@ -2071,13 +2184,15 @@ export class LabubuGameEngine {
       this.ninthCheckpoint,
     ]) {
       if (cp && cp.x >= visLeft && cp.x <= visRight) {
-        if (isCandy && cp.x >= 11700) drawCandyStormCheckpoint(ctx, cp, this.worldTime);
+        if (isCandy && cp.x >= 26420) drawParadiseCheckpoint(ctx, cp, this.worldTime);
+        else if (isCandy && cp.x >= 11700) drawCandyStormCheckpoint(ctx, cp, this.worldTime);
         else if (isCandy) drawCandyCheckpoint(ctx, cp, this.worldTime);
         else drawCheckpoint(ctx, cp, this.worldTime);
       }
     }
     if (this.map.goal.x >= visLeft && this.map.goal.x <= visRight) {
-      if (isCandy && this.map.goal.x >= 11700) drawCandyStormGoalFlag(ctx, this.map.goal, this.worldTime);
+      if (isCandy && this.map.goal.x >= 26420) drawParadiseGoalFlag(ctx, this.map.goal, this.worldTime);
+      else if (isCandy && this.map.goal.x >= 11700) drawCandyStormGoalFlag(ctx, this.map.goal, this.worldTime);
       else if (isCandy) drawCandyGoalFlag(ctx, this.map.goal, this.worldTime);
       else drawGoalFlag(ctx, this.map.goal, this.worldTime);
     }
@@ -2187,6 +2302,11 @@ export class LabubuGameEngine {
 
     // Magical fluttering forest butterflies (strictly culled to visible screen & Mystic Forest range!)
     drawForestButterfliesWorld(ctx, 17280, 31480, 560, this.worldTime, visLeft, visRight);
+
+    // Drifting sakura petals & golden pollen across the Paradise Gardens
+    if (isCandy) {
+      drawParadiseAmbientPetals(ctx, 26420, this.map.worldWidth, 560, this.worldTime, visLeft, visRight);
+    }
 
     // Soft warm glow behind Labubu during night, inside dark castle, twilight forest, deep mines, or candy storm
     const glowStrength = isCandy

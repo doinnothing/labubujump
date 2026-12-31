@@ -8,6 +8,11 @@ import {
 } from './drawCandy';
 import { drawForestDecor, drawForestEnemy } from './drawForest';
 import { drawMinesDecor, drawMinesEnemy } from './drawMines';
+import {
+  drawParadiseDecor,
+  drawParadiseEnemy,
+  drawParadiseMovingPlatform,
+} from './drawParadise';
 import { getTextures } from './textures';
 import type {
   Block,
@@ -1127,6 +1132,10 @@ export function drawDecor(
       ctx.restore();
       continue;
     }
+    if (drawParadiseDecor(ctx, d, time)) {
+      ctx.restore();
+      continue;
+    }
 
     if (d.kind === 'tree') {
       // Soft ground contact shadow beneath tree
@@ -1400,8 +1409,108 @@ export function drawBlock(
     const isMines = b.style === 'mines';
     const isCandy = b.style === 'candy';
     const isStorm = b.style === 'candy_storm';
+    const isParadise = b.style === 'paradise';
 
-    if (isStorm) {
+    if (isParadise) {
+      // Sunlit white-marble celestial terrace with golden veining & lush emerald turf cap
+      const bodyGrad = ctx.createLinearGradient(0, 14, 0, Math.min(b.h, 210));
+      bodyGrad.addColorStop(0, '#fffdf7');
+      bodyGrad.addColorStop(0.28, '#f5efe2');
+      bodyGrad.addColorStop(0.68, '#e6dcc8');
+      bodyGrad.addColorStop(1, '#c8bba1');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(0, 14, b.w, b.h - 14);
+
+      // Warm marble strata & carved frieze band
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillRect(0, 42, b.w, 8);
+      ctx.fillStyle = 'rgba(217, 179, 98, 0.24)';
+      ctx.fillRect(0, 50, b.w, 12);
+      ctx.fillStyle = 'rgba(196, 177, 140, 0.26)';
+      ctx.fillRect(0, 96, b.w, 10);
+
+      // Subtle diagonal golden-grey marble veins
+      ctx.strokeStyle = 'rgba(180, 152, 102, 0.24)';
+      ctx.lineWidth = 1.4;
+      for (let vx = 28; vx < b.w - 20; vx += 88) {
+        ctx.beginPath();
+        ctx.moveTo(vx, 22);
+        ctx.quadraticCurveTo(vx + 16, 48, vx - 6, 76);
+        ctx.quadraticCurveTo(vx + 10, 108, vx + 4, Math.min(b.h, 148));
+        ctx.stroke();
+      }
+
+      // Carved golden frieze arches along cliff face
+      ctx.strokeStyle = 'rgba(217, 119, 6, 0.28)';
+      ctx.lineWidth = 1.8;
+      for (let ax = 36; ax < b.w - 28; ax += 64) {
+        ctx.beginPath();
+        ctx.arc(ax, 84, 18, Math.PI, 0);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(ax, 54);
+        ctx.lineTo(ax + 4, 59);
+        ctx.lineTo(ax, 64);
+        ctx.lineTo(ax - 4, 59);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Lush emerald-jade garden turf cap
+      const capGrad = ctx.createLinearGradient(0, 0, 0, 22);
+      capGrad.addColorStop(0, '#6ee7b7');
+      capGrad.addColorStop(0.45, '#10b981');
+      capGrad.addColorStop(1, '#047857');
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      ctx.roundRect(-2, 0, b.w + 4, 20, [10, 10, 4, 4]);
+      ctx.fill();
+
+      // Scalloped hanging emerald moss & tiny blossom tufts
+      for (let gx = 16; gx < b.w - 12; gx += 28) {
+        const drop = 7 + ((gx * 5) % 9);
+        ctx.fillStyle = gx % 56 === 16 ? '#059669' : '#10b981';
+        ctx.beginPath();
+        ctx.arc(gx, 16, 10.5, 0, Math.PI);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(gx - 4.5, 14, 9, drop + 5, 4.5);
+        ctx.fill();
+      }
+
+      // Bright sunlit dew highlight on top lip
+      ctx.fillStyle = 'rgba(236, 253, 245, 0.72)';
+      ctx.fillRect(6, 2.5, Math.max(0, b.w - 12), 4);
+
+      // Tiny garden blossoms along top edge
+      const flowerColors = ['#fef08a', '#fbcfe8', '#ffffff', '#bae6fd'];
+      for (let fx = 24; fx < b.w - 18; fx += 40) {
+        ctx.fillStyle = flowerColors[(fx / 40 | 0) % flowerColors.length];
+        ctx.beginPath();
+        ctx.arc(fx, 8 + ((fx * 3) % 5), 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(fx, 8 + ((fx * 3) % 5), 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Gold molding line right under turf cap
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(0, 19, b.w, 2.5);
+
+      ctx.strokeStyle = '#926728';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, b.h);
+      ctx.lineTo(0, 8);
+      ctx.quadraticCurveTo(0, 0, 8, 0);
+      ctx.lineTo(b.w - 8, 0);
+      ctx.quadraticCurveTo(b.w, 0, b.w, 8);
+      ctx.lineTo(b.w, b.h);
+      ctx.stroke();
+    } else if (isStorm) {
       // Dark licorice-plum sponge body with neon magenta/cyan icing drips
       const bodyGrad = ctx.createLinearGradient(0, 14, 0, Math.min(b.h, 190));
       bodyGrad.addColorStop(0, '#3b155e');
@@ -1706,13 +1815,55 @@ export function drawBlock(
   } else if (b.kind === 'brick') {
     const isCandy = b.style === 'candy';
     const isStorm = b.style === 'candy_storm';
+    const isParadise = b.style === 'paradise';
     // Soft drop shadow beneath floating brick
-    ctx.fillStyle = isStorm ? 'rgba(6, 3, 18, 0.42)' : isCandy ? 'rgba(131, 24, 67, 0.18)' : 'rgba(20, 14, 10, 0.18)';
+    ctx.fillStyle = isStorm
+      ? 'rgba(6, 3, 18, 0.42)'
+      : isCandy
+        ? 'rgba(131, 24, 67, 0.18)'
+        : isParadise
+          ? 'rgba(120, 90, 40, 0.2)'
+          : 'rgba(20, 14, 10, 0.18)';
     ctx.beginPath();
-    ctx.roundRect(2, 5, b.w, b.h, isCandy || isStorm ? 9 : 7);
+    ctx.roundRect(2, 5, b.w, b.h, isCandy || isStorm || isParadise ? 9 : 7);
     ctx.fill();
 
-    if (isStorm) {
+    if (isParadise) {
+      // Sculpted ivory-marble coffered block with golden trim & emerald inset
+      const mGrad = ctx.createLinearGradient(0, 0, 0, b.h);
+      mGrad.addColorStop(0, '#fffdf7');
+      mGrad.addColorStop(0.55, '#f2e8d4');
+      mGrad.addColorStop(1, '#d8c8a8');
+      ctx.fillStyle = mGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 8);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.fillRect(4, 2, Math.max(0, b.w - 8), 5);
+
+      ctx.strokeStyle = '#d4a33b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(6, 6, Math.max(4, b.w - 12), Math.max(4, b.h - 12), 4);
+      ctx.stroke();
+
+      // Golden diamond rosette
+      ctx.fillStyle = '#eab308';
+      ctx.beginPath();
+      ctx.moveTo(b.w / 2, b.h / 2 - 5);
+      ctx.lineTo(b.w / 2 + 5, b.h / 2);
+      ctx.lineTo(b.w / 2, b.h / 2 + 5);
+      ctx.lineTo(b.w / 2 - 5, b.h / 2);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = '#926728';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 8);
+      ctx.stroke();
+    } else if (isStorm) {
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(0, 0, b.w, b.h, 8);
@@ -1806,11 +1957,15 @@ export function drawBlock(
     const isMines = b.style === 'mines';
     const isCandy = b.style === 'candy';
     const isStorm = b.style === 'candy_storm';
+    const isParadise = b.style === 'paradise';
 
     // Subtle soft glow halo on active mystery crates
     if (!used) {
       const aura = ctx.createRadialGradient(b.w / 2, b.h / 2, 10, b.w / 2, b.h / 2, b.w * 0.92);
-      if (isStorm) {
+      if (isParadise) {
+        aura.addColorStop(0, 'rgba(253, 224, 71, 0.5)');
+        aura.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      } else if (isStorm) {
         aura.addColorStop(0, 'rgba(34, 211, 238, 0.48)');
         aura.addColorStop(1, 'rgba(34, 211, 238, 0)');
       } else if (isCandy) {
@@ -1833,8 +1988,12 @@ export function drawBlock(
     // Metallic / enameled gradient face
     const cGrad = ctx.createLinearGradient(0, 0, b.w, b.h);
     if (used) {
-      cGrad.addColorStop(0, isStorm ? '#312e81' : isCandy ? '#e9d5df' : isMines ? '#3b2b54' : isCastle ? '#554a61' : isForest ? '#3d6159' : '#ad9781');
-      cGrad.addColorStop(1, isStorm ? '#1e1b4b' : isCandy ? '#c7a4b5' : isMines ? '#211730' : isCastle ? '#393042' : isForest ? '#263d38' : '#7b6857');
+      cGrad.addColorStop(0, isParadise ? '#e8dfd0' : isStorm ? '#312e81' : isCandy ? '#e9d5df' : isMines ? '#3b2b54' : isCastle ? '#554a61' : isForest ? '#3d6159' : '#ad9781');
+      cGrad.addColorStop(1, isParadise ? '#c7bba3' : isStorm ? '#1e1b4b' : isCandy ? '#c7a4b5' : isMines ? '#211730' : isCastle ? '#393042' : isForest ? '#263d38' : '#7b6857');
+    } else if (isParadise) {
+      cGrad.addColorStop(0, '#fffdf2');
+      cGrad.addColorStop(0.5, '#fde68a');
+      cGrad.addColorStop(1, '#d97706');
     } else if (isStorm) {
       cGrad.addColorStop(0, '#c026d3');
       cGrad.addColorStop(0.5, '#6d28d9');
@@ -1865,9 +2024,9 @@ export function drawBlock(
     ctx.roundRect(0, 0, b.w, b.h, 8);
     ctx.fill();
 
-    // Candy gift-box ribbon cross
-    if ((isCandy || isStorm) && !used) {
-      ctx.fillStyle = isStorm ? 'rgba(34, 211, 238, 0.92)' : 'rgba(254, 240, 138, 0.9)';
+    // Ribbon cross on candy / paradise gift crates
+    if ((isCandy || isStorm || isParadise) && !used) {
+      ctx.fillStyle = isParadise ? 'rgba(16, 185, 129, 0.85)' : isStorm ? 'rgba(34, 211, 238, 0.92)' : 'rgba(254, 240, 138, 0.9)';
       ctx.fillRect(b.w / 2 - 4.5, 2, 9, b.h - 4);
       ctx.fillRect(2, b.h / 2 - 4.5, b.w - 4, 9);
     }
@@ -1891,8 +2050,8 @@ export function drawBlock(
 
     // Inner recessed bevel frame
     ctx.strokeStyle = used
-      ? (isStorm ? '#312e81' : isCandy ? '#8d6478' : isMines ? '#160e24' : isCastle ? '#251d2e' : isForest ? '#192d29' : '#5e4d3e')
-      : isStorm ? '#22d3ee' : isCandy ? '#9d174d' : isMines ? '#2e1065' : isCastle ? '#6b3704' : isForest ? '#064e3b' : '#9a5e08';
+      ? (isParadise ? '#a39376' : isStorm ? '#312e81' : isCandy ? '#8d6478' : isMines ? '#160e24' : isCastle ? '#251d2e' : isForest ? '#192d29' : '#5e4d3e')
+      : isParadise ? '#b45309' : isStorm ? '#22d3ee' : isCandy ? '#9d174d' : isMines ? '#2e1065' : isCastle ? '#6b3704' : isForest ? '#064e3b' : '#9a5e08';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(5, 5, b.w - 10, b.h - 10, 5);
@@ -1905,7 +2064,7 @@ export function drawBlock(
       [9, b.h - 9],
       [b.w - 9, b.h - 9],
     ]) {
-      ctx.fillStyle = used ? (isStorm ? '#1e1b4b' : '#5b4855') : isStorm ? '#0f0724' : isCandy ? '#831843' : isMines ? '#1e1b4b' : isForest ? '#022c22' : '#6c3f06';
+      ctx.fillStyle = used ? (isStorm ? '#1e1b4b' : '#5b4855') : isParadise ? '#92400e' : isStorm ? '#0f0724' : isCandy ? '#831843' : isMines ? '#1e1b4b' : isForest ? '#022c22' : '#6c3f06';
       ctx.beginPath();
       ctx.arc(rx, ry, 2.6, 0, Math.PI * 2);
       ctx.fill();
@@ -1923,7 +2082,7 @@ export function drawBlock(
       ctx.font = '800 28px Rubik, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.strokeStyle = isStorm ? '#0f0724' : isCandy ? '#6b2147' : isMines ? '#1e1b4b' : isForest ? '#064e3b' : '#5c3405';
+      ctx.strokeStyle = isParadise ? '#78350f' : isStorm ? '#0f0724' : isCandy ? '#6b2147' : isMines ? '#1e1b4b' : isForest ? '#064e3b' : '#5c3405';
       ctx.lineWidth = 4;
       ctx.strokeText('?', 0, 1.5);
       ctx.fillStyle = isStorm ? '#67e8f9' : isMines ? '#a5f3fc' : '#fffdf2';
@@ -1931,7 +2090,7 @@ export function drawBlock(
       ctx.restore();
     }
 
-    ctx.strokeStyle = isStorm ? '#67e8f9' : isCandy ? '#6b2147' : isMines ? '#0d061a' : isCastle ? '#120b1a' : isForest ? '#0f2421' : '#3d2a21';
+    ctx.strokeStyle = isParadise ? '#926728' : isStorm ? '#67e8f9' : isCandy ? '#6b2147' : isMines ? '#0d061a' : isCastle ? '#120b1a' : isForest ? '#0f2421' : '#3d2a21';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.roundRect(0, 0, b.w, b.h, 8);
@@ -1942,8 +2101,61 @@ export function drawBlock(
     const isMines = b.style === 'mines';
     const isCandy = b.style === 'candy';
     const isStorm = b.style === 'candy_storm';
+    const isParadise = b.style === 'paradise';
 
-    if (isStorm) {
+    if (isParadise) {
+      // Floating white-marble garden slab with emerald moss rim, gold trim & trailing ivy
+      ctx.fillStyle = 'rgba(120, 90, 40, 0.2)';
+      ctx.beginPath();
+      ctx.roundRect(2, 6, b.w, b.h, 12);
+      ctx.fill();
+
+      const mGrad = ctx.createLinearGradient(0, 0, 0, b.h);
+      mGrad.addColorStop(0, '#fffdf7');
+      mGrad.addColorStop(0.5, '#f2e8d5');
+      mGrad.addColorStop(1, '#d9ccb2');
+      ctx.fillStyle = mGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 11);
+      ctx.fill();
+
+      // Lush emerald strip on top
+      const turfGrad = ctx.createLinearGradient(0, 0, 0, 11);
+      turfGrad.addColorStop(0, '#6ee7b7');
+      turfGrad.addColorStop(1, '#10b981');
+      ctx.fillStyle = turfGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, Math.min(9, b.h * 0.42), [11, 11, 3, 3]);
+      ctx.fill();
+
+      // Golden filigree line
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(6, Math.min(9, b.h * 0.42), Math.max(0, b.w - 12), 2.5);
+
+      if (b.oneWay) {
+        // Gentle trailing emerald ivy tendrils underneath
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        for (let vx = 24; vx < b.w - 18; vx += 44) {
+          const vl = 7 + ((vx * 5) % 8);
+          ctx.beginPath();
+          ctx.moveTo(vx, b.h - 2);
+          ctx.quadraticCurveTo(vx + 4, b.h + vl * 0.5, vx - 2, b.h + vl);
+          ctx.stroke();
+          ctx.fillStyle = '#fbcfe8';
+          ctx.beginPath();
+          ctx.arc(vx - 2, b.h + vl, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.strokeStyle = '#926728';
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 11);
+      ctx.stroke();
+    } else if (isStorm) {
       // Dark thunder-marshmallow slab with electric cyan rim & violet drips
       ctx.fillStyle = 'rgba(6, 3, 18, 0.42)';
       ctx.beginPath();
@@ -2120,13 +2332,52 @@ export function drawBlock(
   } else if (b.kind === 'pipe') {
     const isCandy = b.style === 'candy';
     const isStorm = b.style === 'candy_storm';
+    const isParadise = b.style === 'paradise';
     // Ground ambient shadow ring around pipe base
-    ctx.fillStyle = isStorm ? 'rgba(6, 3, 18, 0.42)' : isCandy ? 'rgba(131, 24, 67, 0.22)' : 'rgba(18, 32, 14, 0.26)';
+    ctx.fillStyle = isStorm
+      ? 'rgba(6, 3, 18, 0.42)'
+      : isCandy
+        ? 'rgba(131, 24, 67, 0.22)'
+        : isParadise
+          ? 'rgba(120, 90, 40, 0.2)'
+          : 'rgba(18, 32, 14, 0.26)';
     ctx.beginPath();
     ctx.ellipse(b.w / 2, b.h + 1, b.w * 0.56, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (isStorm) {
+    if (isParadise) {
+      // Fluted classical white-marble column with gilded cap
+      const pGrad = ctx.createLinearGradient(6, 0, b.w - 6, 0);
+      pGrad.addColorStop(0, '#cfc2a8');
+      pGrad.addColorStop(0.24, '#fffdf7');
+      pGrad.addColorStop(0.55, '#f2e8d4');
+      pGrad.addColorStop(1, '#c0b090');
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(6, 18, b.w - 12, b.h - 18);
+
+      // Vertical flutes
+      ctx.strokeStyle = 'rgba(146, 103, 40, 0.28)';
+      ctx.lineWidth = 2;
+      for (let fx = 14; fx < b.w - 12; fx += 10) {
+        ctx.beginPath();
+        ctx.moveTo(fx, 22);
+        ctx.lineTo(fx, b.h - 4);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#926728';
+      ctx.lineWidth = 2.4;
+      ctx.strokeRect(6, 18, b.w - 12, b.h - 18);
+
+      const lipGrad = ctx.createLinearGradient(0, 0, 0, 22);
+      lipGrad.addColorStop(0, '#fef08a');
+      lipGrad.addColorStop(0.45, '#eab308');
+      lipGrad.addColorStop(1, '#b45309');
+      ctx.fillStyle = lipGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, 22, 8);
+      ctx.fill();
+      ctx.stroke();
+    } else if (isStorm) {
       // Black-licorice & neon-magenta storm pillar
       ctx.save();
       ctx.beginPath();
@@ -2249,7 +2500,64 @@ export function drawBlock(
     ctx.translate(b.w / 2, b.h);
     ctx.scale(squashX, squashY);
 
-    if (b.style === 'candy_storm') {
+    if (b.style === 'paradise') {
+      // Blooming golden-turquoise lotus lily-pad trampoline
+      const pulse = 0.78 + 0.22 * Math.sin(time * 4.4 + b.x * 0.02);
+      const glow = ctx.createRadialGradient(0, -18, 4, 0, -18, 44);
+      glow.addColorStop(0, `rgba(253, 224, 71, ${0.46 * pulse})`);
+      glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -18, 44, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Emerald lotus leaf base
+      ctx.fillStyle = '#059669';
+      ctx.strokeStyle = '#064e3b';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(0, -7, 30, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Pink-gold lotus petals cradling the pad
+      for (let i = -2; i <= 2; i++) {
+        ctx.save();
+        ctx.translate(i * 10, -12);
+        ctx.rotate(i * 0.28);
+        ctx.fillStyle = Math.abs(i) === 2 ? '#f9a8d4' : '#fbcfe8';
+        ctx.strokeStyle = '#9d174d';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(0, -7, 7, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Radiant golden spring cushion
+      const lGrad = ctx.createLinearGradient(-26, -32, 26, -12);
+      lGrad.addColorStop(0, '#fef08a');
+      lGrad.addColorStop(0.5, '#facc15');
+      lGrad.addColorStop(1, '#10b981');
+      ctx.fillStyle = lGrad;
+      ctx.strokeStyle = '#926728';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-27, -30, 54, 19, [13, 13, 6, 6]);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fffdf2';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-8, -17);
+      ctx.lineTo(0, -24);
+      ctx.lineTo(8, -17);
+      ctx.stroke();
+    } else if (b.style === 'candy_storm') {
       // Electric magenta-cyan plasma jelly bounce pad
       const pulse = 0.72 + 0.28 * Math.sin(time * 6.8 + b.x * 0.02);
       const glow = ctx.createRadialGradient(0, -18, 4, 0, -18, 46);
@@ -2445,6 +2753,10 @@ export function drawBlock(
 }
 
 export function drawMovingPlatform(ctx: CanvasRenderingContext2D, p: MovingPlatform): void {
+  if (p.style === 'paradise') {
+    drawParadiseMovingPlatform(ctx, p);
+    return;
+  }
   if (p.style === 'candy_storm') {
     drawCandyStormMovingPlatform(ctx, p);
     return;
@@ -2641,6 +2953,10 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, time: number)
     return;
   }
   if (drawCandyEnemy(ctx, e, time)) {
+    ctx.restore();
+    return;
+  }
+  if (drawParadiseEnemy(ctx, e, time)) {
     ctx.restore();
     return;
   }

@@ -500,6 +500,69 @@ export function updateEnemies(enemies: Enemy[], dt: number, time: number): void 
           e.dir = e.dir === 1 ? -1 : 1;
         }
       }
+    } else if (e.kind === 'garden_beetle') {
+      // Paradise Mob 1: Calm gilded-emerald scarab gliding along marble terraces
+      const speed = 74;
+      e.vx = e.dir * speed;
+      e.x += e.vx * dt;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x >= e.maxX) {
+        e.x = e.maxX;
+        e.dir = -1;
+      }
+      e.phase += dt * 7.2;
+    } else if (e.kind === 'cherub_puff') {
+      // Paradise Mob 2: Winged golden cloud spirit floating softly along a graceful sine wave
+      const speed = 76;
+      e.vx = e.dir * speed;
+      e.x += e.vx * dt;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x >= e.maxX) {
+        e.x = e.maxX;
+        e.dir = -1;
+      }
+      e.y = e.baseY + Math.sin(time * 2.5 + e.phase) * 20;
+    } else if (e.kind === 'lotus_hopper') {
+      // Paradise Mob 3: Blooming lotus bud hopper with gentle glowing telegraph and medium leap
+      e.phase += dt;
+      if (e.grounded) {
+        e.vx = 0;
+        const cycle = e.phase % 2.05;
+        if (cycle > 1.48) {
+          e.telegraphTimer = Math.min(1, (cycle - 1.48) / 0.5);
+        } else {
+          e.telegraphTimer = 0;
+        }
+        if (cycle >= 1.98) {
+          e.grounded = false;
+          e.vy = -380;
+          e.vx = e.dir * 88;
+          e.telegraphTimer = 0;
+        }
+      } else {
+        e.vy += 1120 * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.x <= e.minX) {
+          e.x = e.minX;
+          e.dir = 1;
+          e.vx = Math.abs(e.vx);
+        } else if (e.x >= e.maxX) {
+          e.x = e.maxX;
+          e.dir = -1;
+          e.vx = -Math.abs(e.vx);
+        }
+        if (e.y >= e.baseY) {
+          e.y = e.baseY;
+          e.vy = 0;
+          e.grounded = true;
+          e.dir = e.dir === 1 ? -1 : 1;
+        }
+      }
     }
   }
 }
@@ -1003,7 +1066,8 @@ export function maybeCreateHeartPickup(
     enemy.kind === 'wisp' ||
     enemy.kind === 'bat' ||
     enemy.kind === 'candy_puff' ||
-    enemy.kind === 'storm_puff';
+    enemy.kind === 'storm_puff' ||
+    enemy.kind === 'cherub_puff';
   return {
     id,
     x: enemy.x + enemy.w / 2,

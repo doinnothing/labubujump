@@ -1,13 +1,14 @@
 import type { GamePhase } from './types';
 
-export type MusicMode = 'off' | 'meadow' | 'castle' | 'boss' | 'forest' | 'mines' | 'candy' | 'candy_storm';
+export type MusicMode = 'off' | 'meadow' | 'castle' | 'boss' | 'forest' | 'mines' | 'candy' | 'candy_storm' | 'paradise';
 
 /**
  * Maps current game state and zone to the adaptive lo-fi soundtrack mood:
  * - title / paused / gameover -> silent ('off')
+ * - active boss fight -> intense & ominous ('boss')
+ * - paradise gardens biome -> serene celestial Lydian harp & flute ('paradise')
  * - candy storm biome -> tense, fast minor-key storm-candy electro ('candy_storm')
  * - candy clouds level -> bright, sparkly pastel music-box pop ('candy')
- * - active boss fight -> intense & ominous ('boss')
  * - deep crystal mines -> moody subterranean crystalline lo-fi ('mines')
  * - mystic forest past castle exit -> dreamy, mysterious lo-fi ('forest')
  * - inside dark-fantasy castle -> darker moody lo-fi ('castle')
@@ -20,10 +21,12 @@ export function selectMusicMode(
   inForest = false,
   inMines = false,
   inCandy = false,
-  inCandyStorm = false
+  inCandyStorm = false,
+  inParadise = false
 ): MusicMode {
   if (phase !== 'playing') return 'off';
   if (bossActive) return 'boss';
+  if (inParadise) return 'paradise';
   if (inCandyStorm) return 'candy_storm';
   if (inCandy) return 'candy';
   if (inMines) return 'mines';
@@ -98,6 +101,14 @@ const CANDY_STORM_BARS: ChordBar[] = [
   { bass: 35, chord: [47, 51, 57, 59], lead: [71, 75, 78, -1, 79, 78, 75, 71] },
 ];
 
+// Serene celestial Fmaj7#11 - G6 - Em7 - Am9 Paradise Gardens harp & flute progression
+const PARADISE_BARS: ChordBar[] = [
+  { bass: 41, chord: [57, 60, 64, 71], lead: [76, -1, 79, 83, -1, 81, 79, -1] },
+  { bass: 43, chord: [59, 62, 64, 67], lead: [79, -1, 83, -1, 86, 83, -1, 79] },
+  { bass: 40, chord: [55, 59, 62, 67], lead: [79, 76, -1, 74, 76, -1, 79, -1] },
+  { bass: 33, chord: [52, 55, 59, 60], lead: [81, -1, 79, -1, 76, 74, 72, -1] },
+];
+
 interface ModeConfig {
   bpm: number;
   filterHz: number;
@@ -155,6 +166,13 @@ const MODE_CONFIGS: Record<Exclude<MusicMode, 'off'>, ModeConfig> = {
     masterVol: 0.24,
     bars: CANDY_STORM_BARS,
     swing: 0.02,
+  },
+  paradise: {
+    bpm: 86,
+    filterHz: 2950,
+    masterVol: 0.22,
+    bars: PARADISE_BARS,
+    swing: 0.038,
   },
 };
 
@@ -347,6 +365,13 @@ export class LoFiMusicPlayer {
         const arpNote = bar.chord[(step === 2 ? 2 : 3) % bar.chord.length] + 12;
         this.playPluck(arpNote, time, stepDur * 0.9, 0.036, 'square', true);
       }
+    } else if (mode === 'paradise') {
+      // Lush radiant heavenly pad + flowing celestial harp cascade
+      if (step === 0) {
+        this.playChordPad(bar.chord, time, stepDur * 7.8, 0.088, 'sine', true);
+      }
+      const harpNote = bar.chord[step % bar.chord.length] + (step >= 4 ? 12 : 0);
+      this.playPluck(harpNote, time, stepDur * 2.1, 0.042, 'triangle', true);
     } else if (mode === 'forest') {
       if (step === 0) {
         this.playChordPad(bar.chord, time, stepDur * 7.6, 0.078, 'sine', true);
@@ -374,6 +399,9 @@ export class LoFiMusicPlayer {
     } else if (mode === 'candy_storm') {
       const bassNote = step % 2 === 0 ? bar.bass : bar.bass + 12;
       this.playBass(bassNote, time, stepDur * 0.78, step % 2 === 0 ? 0.25 : 0.12, 'sawtooth');
+    } else if (mode === 'paradise') {
+      if (step === 0) this.playBass(bar.bass, time, stepDur * 4.5, 0.2, 'sine');
+      if (step === 4) this.playBass(bar.bass + 7, time, stepDur * 3.4, 0.14, 'sine');
     } else if (mode === 'forest') {
       if (step === 0) this.playBass(bar.bass, time, stepDur * 4.8, 0.21, 'sine');
       if (step === 5) this.playBass(bar.bass + 5, time, stepDur * 2.2, 0.12, 'triangle');
@@ -398,6 +426,12 @@ export class LoFiMusicPlayer {
       } else if (mode === 'candy_storm') {
         this.playPluck(leadNote, time, stepDur * 1.05, 0.078, 'square', true);
         this.playPluck(leadNote + 12, time + 0.01, stepDur * 0.85, 0.03, 'triangle', true);
+      } else if (mode === 'paradise') {
+        // Airy sunlit flute lead with soft sparkling chime octave shimmer
+        this.playPluck(leadNote, time, stepDur * 2.8, 0.072, 'sine', true);
+        if (step % 2 === 0) {
+          this.playPluck(leadNote + 12, time + 0.025, stepDur * 1.9, 0.026, 'sine', true);
+        }
       } else if (mode === 'forest') {
         this.playPluck(leadNote, time, stepDur * 2.6, 0.065, 'sine', true);
         if (step % 4 === 0) {
@@ -427,6 +461,11 @@ export class LoFiMusicPlayer {
       if (step === 0 || step === 3 || step === 4) this.playKick(time, 0.28, 148, 40);
       if (step === 2 || step === 6) this.playSnare(time, 0.095, 2100);
       this.playHat(time, step % 2 === 0 ? 0.032 : 0.02);
+    } else if (mode === 'paradise') {
+      // Gentle breeze pulse with soft wind-chime shaker
+      if (step === 0) this.playKick(time, 0.14, 108, 44);
+      if (step === 4) this.playKick(time, 0.1, 98, 46);
+      if (step % 2 === 1) this.playHat(time, 0.018);
     } else if (mode === 'forest') {
       if (step === 0 || step === 6) this.playKick(time, 0.18, 102, 38);
       if (step === 4) this.playSnare(time, 0.04, 1600);

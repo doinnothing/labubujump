@@ -7,7 +7,8 @@ export type BiomeId =
   | 'forest'
   | 'mines'
   | 'candy'
-  | 'candy_storm';
+  | 'candy_storm'
+  | 'paradise';
 
 export interface BiomeBlend {
   id: BiomeId;
@@ -29,13 +30,25 @@ export interface BiomeBlend {
   candy: number;
   /** 0..1 dark stormy candy nightmare biome (Level 2, Biome 2) */
   candyStorm: number;
+  /** 0..1 radiant celestial Paradise Gardens biome after Candy Fly boss (Level 2, Biome 3) */
+  paradise: number;
 }
 
 export function getCandyBiomeAtX(worldX: number): BiomeBlend {
-  const candyStorm = smoothstep((worldX - 11480) / 820);
-  let id: BiomeId = candyStorm >= 0.5 ? 'candy_storm' : 'candy';
+  const toStorm = smoothstep((worldX - 11480) / 820);
+  const paradise = smoothstep((worldX - 26220) / 680);
+  const candyStorm = toStorm * (1 - paradise);
+  const candy = (1 - toStorm) * (1 - paradise);
+
+  let id: BiomeId = paradise >= 0.5 ? 'paradise' : candyStorm >= 0.5 ? 'candy_storm' : 'candy';
   let name = 'Розовые облака';
-  if (worldX >= 24750) {
+  if (worldX >= 30700) {
+    name = 'Долина фонтанов';
+  } else if (worldX >= 28600) {
+    name = 'Золотая терраса';
+  } else if (worldX >= 26420) {
+    name = 'Райские сады';
+  } else if (worldX >= 24750) {
     name = 'Гнездо мухи';
   } else if (worldX >= 20400) {
     name = 'Эпицентр бури';
@@ -66,8 +79,9 @@ export function getCandyBiomeAtX(worldX: number): BiomeBlend {
     forge: 0,
     forest: 0,
     mines: 0,
-    candy: 1 - candyStorm,
+    candy,
     candyStorm,
+    paradise,
   };
 }
 
@@ -182,5 +196,6 @@ export function getBiomeBlendAtX(worldX: number): BiomeBlend {
     mines,
     candy: 0,
     candyStorm: 0,
+    paradise: 0,
   };
 }
