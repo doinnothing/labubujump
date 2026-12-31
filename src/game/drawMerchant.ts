@@ -14,6 +14,7 @@ const STALL_PALETTES: Record<
   mines: { awningA: '#7c3aed', awningB: '#ede9fe', cloak: '#4c1d95', hood: '#c4b5fd', glow: '#67e8f9' },
   candy: { awningA: '#f472b6', awningB: '#fff1f2', cloak: '#ec4899', hood: '#fbcfe8', glow: '#f9a8d4' },
   candy_storm: { awningA: '#581c87', awningB: '#1e1b4b', cloak: '#a21caf', hood: '#f0abfc', glow: '#22d3ee' },
+  paradise: { awningA: '#10b981', awningB: '#fffbeb', cloak: '#047857', hood: '#fef08a', glow: '#6ee7b7' },
 };
 
 export function drawMerchantStall(

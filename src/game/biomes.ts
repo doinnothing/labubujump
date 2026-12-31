@@ -42,7 +42,11 @@ export function getCandyBiomeAtX(worldX: number): BiomeBlend {
 
   let id: BiomeId = paradise >= 0.5 ? 'paradise' : candyStorm >= 0.5 ? 'candy_storm' : 'candy';
   let name = 'Розовые облака';
-  if (worldX >= 30700) {
+  if (worldX >= 35600) {
+    name = 'Небесная роща';
+  } else if (worldX >= 32700) {
+    name = 'Зеркальные пруды';
+  } else if (worldX >= 30700) {
     name = 'Долина фонтанов';
   } else if (worldX >= 28600) {
     name = 'Золотая терраса';

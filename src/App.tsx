@@ -53,7 +53,7 @@ function TitleEmblem() {
       viewBox="0 0 540 112"
       className="w-[320px] sm:w-[460px] md:w-[500px] h-auto drop-shadow-[0_6px_0_rgba(61,42,33,0.9)]"
       role="img"
-      aria-label="Лабубу Паркур"
+      aria-label="Labubu Jump"
     >
       {/* Subtle rounded wooden signboard backing accent ears */}
       <g transform="translate(270 58)">
@@ -64,13 +64,14 @@ function TitleEmblem() {
           fontFamily="Rubik, system-ui, sans-serif"
           fontWeight="800"
           fontSize="58"
+          letterSpacing="2"
           fill="#fffaf0"
           stroke="#3d2a21"
           strokeWidth="12"
           strokeLinejoin="round"
           paintOrder="stroke fill"
         >
-          ЛАБУБУ
+          LABUBU
         </text>
         <text
           x="0"
@@ -78,15 +79,15 @@ function TitleEmblem() {
           textAnchor="middle"
           fontFamily="Rubik, system-ui, sans-serif"
           fontWeight="800"
-          fontSize="36"
-          letterSpacing="5"
+          fontSize="38"
+          letterSpacing="6"
           fill="#facc15"
           stroke="#3d2a21"
           strokeWidth="9"
           strokeLinejoin="round"
           paintOrder="stroke fill"
         >
-          ПАРКУР
+          JUMP
         </text>
       </g>
     </svg>

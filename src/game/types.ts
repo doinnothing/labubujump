@@ -112,7 +112,7 @@ export interface PiranhaState {
   chompPhase: number;
 }
 
-export type MerchantTheme = 'alpine' | 'canyon' | 'castle' | 'dungeon' | 'forest' | 'river' | 'mines' | 'candy' | 'candy_storm';
+export type MerchantTheme = 'alpine' | 'canyon' | 'castle' | 'dungeon' | 'forest' | 'river' | 'mines' | 'candy' | 'candy_storm' | 'paradise';
 
 export interface MerchantDef {
   id: string;

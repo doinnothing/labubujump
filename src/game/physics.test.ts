@@ -1139,8 +1139,8 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.equal(level2.id, 'candy-clouds');
   assert.equal(level2.unlocked, true);
   assert.equal(level2.biomeMode, 'candy');
-  assert.equal(level2.worldWidth, 32860);
-  assert.equal(level2.goal.x, 32460);
+  assert.equal(level2.worldWidth, 38520);
+  assert.equal(level2.goal.x, 38160);
   assert.equal(level2.difficulty, 'Средний');
 
   // No lava or piranha rivers in Level 2, and it hosts the dedicated Candy Fly boss arena
@@ -1163,11 +1163,14 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.ok(arenaOneWays.length >= 10, `Expected >= 10 elevated arena platforms, got ${arenaOneWays.length}`);
   assert.ok(arenaBounces.length >= 4, `Expected >= 4 arena bounce pads, got ${arenaBounces.length}`);
 
-  // Merchant placed right before the end of the first biome and start of the dark storm biome
-  assert.ok(level2.merchants && level2.merchants.length === 1);
+  // Merchants placed before the dark storm biome and before entering Paradise Gardens
+  assert.ok(level2.merchants && level2.merchants.length === 2);
   assert.equal(level2.merchants[0].id, 'm-candy-storm');
   assert.equal(level2.merchants[0].x, 11460);
   assert.equal(level2.merchants[0].y, 506);
+  assert.equal(level2.merchants[1].id, 'm-paradise-gate');
+  assert.equal(level2.merchants[1].x, 26575);
+  assert.equal(level2.merchants[1].y, 484);
 
   // Nine scenic checkpoints spaced across candy, storm, boss pre-terrace, and Paradise Gardens
   assert.equal(level2.checkpoint.x, 3100);
@@ -1177,8 +1180,8 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.equal(level2.fifthCheckpoint?.x, 15360);
   assert.equal(level2.sixthCheckpoint?.x, 18520);
   assert.equal(level2.seventhCheckpoint?.x, 24455);
-  assert.equal(level2.eighthCheckpoint?.x, 26820);
-  assert.equal(level2.ninthCheckpoint?.x, 29920);
+  assert.equal(level2.eighthCheckpoint?.x, 26905);
+  assert.equal(level2.ninthCheckpoint?.x, 32290);
 
   // Distinct multi-elevation cloud & marble terrace design (not a single flat ground plane)
   const grounds = level2.blocks
@@ -1230,7 +1233,33 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   const stormCount = level2.enemies.filter((e) => e.x >= 11900 && e.x < 26520).length;
   const paradiseCount = level2.enemies.filter((e) => e.x >= 26520).length;
   assert.ok(stormCount > pastelCount, `Expected storm enemies (${stormCount}) > pastel (${pastelCount})`);
-  assert.ok(paradiseCount >= 12, `Expected >= 12 Paradise Gardens enemies, got ${paradiseCount}`);
+  assert.ok(paradiseCount >= 24, `Expected >= 24 Paradise Gardens enemies, got ${paradiseCount}`);
+
+  // Paradise gate merchant sits outside boss arena exit gate and before the garden arch
+  const paradiseMerchant = level2.merchants?.find((m) => m.id === 'm-paradise-gate');
+  assert.ok(paradiseMerchant, 'Expected Paradise Gardens gate merchant');
+  assert.equal(paradiseMerchant.theme, 'paradise');
+  assert.ok(
+    paradiseMerchant.x >= level2.candyArena!.arenaEndX + 120,
+    'Paradise merchant should sit safely outside the boss exit gate'
+  );
+
+  // Every Paradise Gardens coin crate has generous clearance above its supporting platform
+  const paradiseCrates = level2.blocks.filter((b) => b.style === 'paradise' && b.kind === 'crate');
+  const paradisePlatforms = level2.blocks.filter(
+    (b) => b.style === 'paradise' && (b.kind === 'stone' || b.kind === 'ground')
+  );
+  for (const crate of paradiseCrates) {
+    const under = paradisePlatforms
+      .filter((p) => p.x < crate.x + crate.w && p.x + p.w > crate.x && p.y >= crate.y + crate.h)
+      .sort((a, b) => a.y - b.y)[0];
+    assert.ok(under, `Expected platform under crate ${crate.id}`);
+    const clearance = under.y - (crate.y + crate.h);
+    assert.ok(
+      clearance >= PHYSICS.playerH + 24,
+      `Crate ${crate.id} clearance (${clearance}px) is too low for player height (${PHYSICS.playerH}px)`
+    );
+  }
 
   // Every ground-to-ground gap is comfortably jumpable or bridged by moving platforms / floating islands / columns
   const bridgeBlocks = level2.blocks.filter((b) => b.oneWay || b.kind === 'pipe');
@@ -1279,6 +1308,8 @@ test('candy biomes, storm biomes, music modes, and candy enemies behave properly
   assert.equal(getCandyBiomeAtX(27000).name, 'Райские сады');
   assert.equal(getCandyBiomeAtX(29200).name, 'Золотая терраса');
   assert.equal(getCandyBiomeAtX(31500).name, 'Долина фонтанов');
+  assert.equal(getCandyBiomeAtX(33800).name, 'Зеркальные пруды');
+  assert.equal(getCandyBiomeAtX(36800).name, 'Небесная роща');
   assert.equal(getCandyBiomeAtX(100).candy, 1);
   assert.equal(getCandyBiomeAtX(100).candyStorm, 0);
   assert.equal(getCandyBiomeAtX(100).paradise, 0);
