@@ -2120,7 +2120,7 @@ export const MAPS: MapDefinition[] = [
       { id: 'pg-g2', x: 27235, y: 492, w: 380, h: 300, kind: 'ground', style: 'paradise' },
       { id: 'pg-bn1', x: 27480, y: 458, w: 68, h: 34, kind: 'bounce', style: 'paradise' },
       { id: 'pg-s1', x: 27560, y: 312, w: 220, h: 28, kind: 'stone', style: 'paradise', oneWay: true },
-      { id: 'pg-c1', x: 27650, y: 210, w: 48, h: 48, kind: 'crate', style: 'paradise', bonusCoins: 5 },
+      { id: 'pg-c1', x: 27650, y: 168, w: 48, h: 48, kind: 'crate', style: 'paradise', bonusCoins: 5 },
       { id: 'pg-g3', x: 27720, y: 502, w: 310, h: 300, kind: 'ground', style: 'paradise' },
       { id: 'pg-g4', x: 28320, y: 486, w: 360, h: 300, kind: 'ground', style: 'paradise' },
 
@@ -2130,7 +2130,7 @@ export const MAPS: MapDefinition[] = [
       { id: 'pg-col3', x: 29100, y: 446, w: 68, h: 320, kind: 'pipe', style: 'paradise' },
       { id: 'pg-g5', x: 29260, y: 486, w: 360, h: 300, kind: 'ground', style: 'paradise' },
       { id: 'pg-s2', x: 29310, y: 368, w: 210, h: 28, kind: 'stone', style: 'paradise', oneWay: true },
-      { id: 'pg-c2', x: 29395, y: 266, w: 48, h: 48, kind: 'crate', style: 'paradise', bonusCoins: 5 },
+      { id: 'pg-c2', x: 29395, y: 224, w: 48, h: 48, kind: 'crate', style: 'paradise', bonusCoins: 5 },
       { id: 'pg-g6', x: 29720, y: 472, w: 460, h: 300, kind: 'ground', style: 'paradise' },
       { id: 'pg-g7', x: 30490, y: 478, w: 290, h: 300, kind: 'ground', style: 'paradise' },
 
@@ -2138,12 +2138,12 @@ export const MAPS: MapDefinition[] = [
       { id: 'pg-g8', x: 30880, y: 500, w: 360, h: 300, kind: 'ground', style: 'paradise' },
       { id: 'pg-bn2', x: 31130, y: 466, w: 68, h: 34, kind: 'bounce', style: 'paradise' },
       { id: 'pg-s3', x: 31260, y: 318, w: 240, h: 28, kind: 'stone', style: 'paradise', oneWay: true },
-      { id: 'pg-c3', x: 31360, y: 216, w: 48, h: 48, kind: 'crate', style: 'paradise', bonusCoins: 6 },
+      { id: 'pg-c3', x: 31360, y: 174, w: 48, h: 48, kind: 'crate', style: 'paradise', bonusCoins: 6 },
       { id: 'pg-s4', x: 31580, y: 296, w: 200, h: 28, kind: 'stone', style: 'paradise', oneWay: true },
       { id: 'pg-g9', x: 31335, y: 508, w: 420, h: 300, kind: 'ground', style: 'paradise' },
       { id: 'pg-g10', x: 32050, y: 468, w: 810, h: 315, kind: 'ground', style: 'paradise' },
       { id: 'pg-s5', x: 32140, y: 378, w: 170, h: 28, kind: 'stone', style: 'paradise', oneWay: true },
-      { id: 'pg-c4', x: 32200, y: 278, w: 48, h: 48, kind: 'crate', style: 'paradise', bonusCoins: 6 },
+      { id: 'pg-c4', x: 32200, y: 234, w: 48, h: 48, kind: 'crate', style: 'paradise', bonusCoins: 6 },
     ],
     movingPlatforms: [
       // Ferry 1: gentle horizontal cotton-candy bridge out of Checkpoint 1 hub
@@ -2865,7 +2865,7 @@ export const MAPS: MapDefinition[] = [
       { id: 'pg-e4', kind: 'lotus_hopper', x: 28490, y: 486 - 44, w: 42, h: 44, minX: 28375, maxX: 28615, baseY: 486 - 44, phase: 0.5 },
       { id: 'pg-e5', kind: 'cherub_puff', x: 28975, y: 300, w: 48, h: 38, minX: 28825, maxX: 29125, baseY: 300, phase: 1.9 },
       { id: 'pg-e6', kind: 'garden_beetle', x: 29430, y: 486 - 36, w: 44, h: 36, minX: 29295, maxX: 29565, baseY: 486 - 36, phase: 0.8 },
-      { id: 'pg-e7', kind: 'cherub_puff', x: 29420, y: 245, w: 48, h: 38, minX: 29300, maxX: 29540, baseY: 245, phase: 2.3 },
+      { id: 'pg-e7', kind: 'cherub_puff', x: 29610, y: 296, w: 48, h: 38, minX: 29510, maxX: 29720, baseY: 296, phase: 2.3 },
       { id: 'pg-e8', kind: 'lotus_hopper', x: 30060, y: 472 - 44, w: 42, h: 44, minX: 29990, maxX: 30135, baseY: 472 - 44, phase: 1.1 },
       { id: 'pg-e9', kind: 'garden_beetle', x: 30630, y: 478 - 36, w: 44, h: 36, minX: 30525, maxX: 30735, baseY: 478 - 36, phase: 0.4 },
       { id: 'pg-e10', kind: 'cherub_puff', x: 30635, y: 342, w: 48, h: 38, minX: 30510, maxX: 30740, baseY: 342, phase: 1.6 },

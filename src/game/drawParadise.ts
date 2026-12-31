@@ -327,12 +327,8 @@ export function drawParadiseAmbientPetals(
 }
 
 export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, time: number): boolean {
-  const s = d.scale;
   switch (d.kind) {
     case 'paradise_tree': {
-      ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.scale(s, s);
       const sway = Math.sin(time * 1.5 + d.x * 0.01) * 2.5;
       // Graceful warm ivory-amber trunk
       ctx.fillStyle = '#92400e';
@@ -384,14 +380,10 @@ export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, t
         ctx.fill();
       }
       ctx.restore();
-      ctx.restore();
       return true;
     }
 
     case 'marble_arch': {
-      ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.scale(s, s);
       // Classical white-marble garden archway entwined with roses
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = '#92400e';
@@ -437,14 +429,10 @@ export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, t
           ctx.fill();
         }
       }
-      ctx.restore();
       return true;
     }
 
     case 'fountain': {
-      ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.scale(s, s);
       // Marble basin
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = '#92400e';
@@ -480,14 +468,10 @@ export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, t
       ctx.beginPath();
       ctx.arc(0, -82 + lift * 0.6, 8, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
       return true;
     }
 
     case 'rose_bush': {
-      ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.scale(s, s);
       ctx.fillStyle = '#059669';
       ctx.strokeStyle = '#064e3b';
       ctx.lineWidth = 2.2;
@@ -509,14 +493,10 @@ export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, t
         ctx.arc(rx, ry, 5.2, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.restore();
       return true;
     }
 
     case 'golden_lantern': {
-      ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.scale(s, s);
       // Warm glowing halo around lantern head
       const pulse = 0.85 + 0.15 * Math.sin(time * 3.8 + d.x);
       const glow = ctx.createRadialGradient(0, -78, 4, 0, -78, 40 * pulse);
@@ -549,14 +529,10 @@ export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, t
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.restore();
       return true;
     }
 
     case 'blossom_pillar': {
-      ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.scale(s, s);
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = '#92400e';
       ctx.lineWidth = 2.2;
@@ -581,14 +557,10 @@ export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, t
       ctx.beginPath();
       ctx.arc(0, -73, 5.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
       return true;
     }
 
     case 'paradise_sign': {
-      ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.scale(s, s);
       ctx.fillStyle = '#b45309';
       ctx.strokeStyle = '#451a03';
       ctx.lineWidth = 2.2;
@@ -601,14 +573,10 @@ export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, t
       ctx.fill();
       ctx.stroke();
       drawSunStar(ctx, 9, 4, 5, '#f59e0b');
-      ctx.restore();
       return true;
     }
 
     case 'sun_statue': {
-      ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.scale(s, s);
       // Graceful golden obelisk with spinning sun halo
       ctx.fillStyle = '#fffbeb';
       ctx.strokeStyle = '#92400e';
@@ -630,7 +598,6 @@ export function drawParadiseDecor(ctx: CanvasRenderingContext2D, d: PropDecor, t
       ctx.rotate(time * 0.7);
       drawSunStar(ctx, 18, 8, 8, '#fde047', '#b45309');
       ctx.restore();
-      ctx.restore();
       return true;
     }
 
@@ -643,21 +610,15 @@ export function drawParadiseEnemy(ctx: CanvasRenderingContext2D, e: Enemy, time:
   if (e.kind !== 'garden_beetle' && e.kind !== 'cherub_puff' && e.kind !== 'lotus_hopper') {
     return false;
   }
-  const cx = e.x + e.w / 2;
-  const cy = e.y + e.h / 2;
 
+  // Caller (drawEnemy) has already translated to bottom-center (e.x + e.w / 2, e.y + e.h)
+  // and applied horizontal flip (e.dir, 1) plus KO squash/fade.
   ctx.save();
-  ctx.translate(cx, cy);
-  if (!e.alive) {
-    ctx.globalAlpha = Math.max(0, e.koTimer / 0.45);
-    ctx.scale(1.22, 0.42);
-  }
-  ctx.scale(e.dir, 1);
 
   if (e.kind === 'garden_beetle') {
-    // Shiny emerald-and-gold paradise scarab
+    // Shiny emerald-and-gold paradise scarab (legs grounded at y = 0)
     const bob = e.alive ? Math.sin(e.phase) * 2.2 : 0;
-    ctx.translate(0, bob);
+    ctx.translate(0, -18 + bob);
     // Tiny golden legs
     ctx.strokeStyle = '#78350f';
     ctx.lineWidth = 3;
@@ -711,6 +672,7 @@ export function drawParadiseEnemy(ctx: CanvasRenderingContext2D, e: Enemy, time:
     ctx.fill();
   } else if (e.kind === 'cherub_puff') {
     // Adorable winged golden cloud spirit with floating halo
+    ctx.translate(0, -e.h / 2);
     const flap = Math.sin(time * 12 + e.phase) * 0.45;
     // Floating golden halo above head
     ctx.strokeStyle = '#fde047';
@@ -757,9 +719,10 @@ export function drawParadiseEnemy(ctx: CanvasRenderingContext2D, e: Enemy, time:
     ctx.arc(7, -4, 1.1, 0, Math.PI * 2);
     ctx.fill();
   } else {
-    // Blooming pink-and-gold lotus hopper
+    // Blooming pink-and-gold lotus hopper (lily-pad resting at y = 0)
     const sq = e.telegraphTimer > 0 ? 1 + e.telegraphTimer * 0.22 : 1;
     ctx.scale(sq, 1 / sq);
+    ctx.translate(0, -22);
     // Soft glow ring when telegraphing a hop
     if (e.telegraphTimer > 0.1 && e.alive) {
       ctx.fillStyle = `rgba(254, 240, 138, ${0.35 * e.telegraphTimer})`;
