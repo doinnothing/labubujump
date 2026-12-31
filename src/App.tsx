@@ -381,12 +381,18 @@ export default function App() {
                       <span
                         key={i}
                         className={`${
-                          hud.bossMaxHp > 5 ? 'w-4 sm:w-6' : 'w-7 sm:w-9'
+                          hud.bossMaxHp >= 10
+                            ? 'w-2.5 sm:w-5'
+                            : hud.bossMaxHp > 5
+                              ? 'w-4 sm:w-6'
+                              : 'w-7 sm:w-9'
                         } h-3 rounded-sm border border-[#120a18] ${
                           i < hud.bossHp
-                            ? hud.bossMaxHp > 5
-                              ? 'bg-gradient-to-b from-[#67e8f9] to-[#7c3aed]'
-                              : 'bg-gradient-to-b from-[#fb7185] to-[#be123c]'
+                            ? hud.bossMaxHp >= 10
+                              ? 'bg-gradient-to-b from-[#f472b6] to-[#9333ea]'
+                              : hud.bossMaxHp > 5
+                                ? 'bg-gradient-to-b from-[#67e8f9] to-[#7c3aed]'
+                                : 'bg-gradient-to-b from-[#fb7185] to-[#be123c]'
                             : 'bg-[#2c1e38]'
                         }`}
                       />

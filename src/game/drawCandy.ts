@@ -1,4 +1,4 @@
-import type { Checkpoint, Enemy, FlagGoal, MovingPlatform, PropDecor } from './types';
+import type { BossState, Checkpoint, CottonProjectile, Enemy, FlagGoal, MovingPlatform, PropDecor } from './types';
 
 function drawPuffyCloudShape(
   ctx: CanvasRenderingContext2D,
@@ -1921,3 +1921,438 @@ export function drawCandyGoalFlag(
 
   ctx.restore();
 }
+
+export function drawCandyStormExitGate(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  floorY: number,
+  time: number,
+  openProgress: number
+): void {
+  const gateH = 215;
+  const open = Math.max(0, Math.min(1, openProgress));
+  ctx.save();
+  ctx.translate(x, floorY);
+
+  // Two twisted black-licorice archway pillars
+  for (const px of [-24, 24]) {
+    ctx.fillStyle = '#1b0b34';
+    ctx.strokeStyle = '#67e8f9';
+    ctx.lineWidth = 2.6;
+    ctx.fillRect(px - 10, -gateH, 20, gateH);
+    ctx.fillStyle = '#a21caf';
+    for (let y = -gateH + 14; y < -12; y += 24) {
+      ctx.fillRect(px - 10, y, 20, 9);
+    }
+    ctx.strokeRect(px - 10, -gateH, 20, gateH);
+
+    // Glowing orb finial on each pillar
+    const pulse = 0.75 + 0.25 * Math.sin(time * 5.4 + px);
+    ctx.fillStyle = open > 0.6 ? '#6ee7b7' : '#f472b6';
+    ctx.beginPath();
+    ctx.arc(px, -gateH - 12, 12 * (0.94 + pulse * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Arch lintel
+  ctx.fillStyle = '#2e1065';
+  ctx.strokeStyle = '#e879f9';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.roundRect(-38, -gateH - 10, 76, 20, 9);
+  ctx.fill();
+  ctx.stroke();
+
+  // Crackling neon energy barrier that slides upward & fades when boss is defeated
+  if (open < 0.98) {
+    const barH = (gateH - 12) * (1 - open);
+    ctx.save();
+    ctx.globalAlpha = (1 - open) * (0.72 + 0.22 * Math.sin(time * 12));
+    const grad = ctx.createLinearGradient(0, -gateH, 0, -gateH + barH);
+    grad.addColorStop(0, 'rgba(34, 211, 238, 0.75)');
+    grad.addColorStop(0.5, 'rgba(232, 121, 249, 0.72)');
+    grad.addColorStop(1, 'rgba(244, 63, 94, 0.8)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(-14, -gateH + 8, 28, barH);
+
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let y = -gateH + 16; y < -gateH + barH; y += 22) {
+      const zig = Math.sin(time * 24 + y * 0.2) * 8;
+      if (y === -gateH + 16) ctx.moveTo(zig, y);
+      else ctx.lineTo(zig, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+export function drawCottonProjectile(
+  ctx: CanvasRenderingContext2D,
+  p: CottonProjectile,
+  time: number
+): void {
+  const cx = p.x + p.w / 2;
+  const cy = p.y + p.h / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Outer storm-pink crackling glow halo
+  const pulse = 0.85 + 0.15 * Math.sin(time * 16 + p.wobblePhase);
+  const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, p.w * 0.78 * pulse);
+  halo.addColorStop(0, 'rgba(244, 114, 182, 0.75)');
+  halo.addColorStop(0.55, 'rgba(168, 85, 247, 0.35)');
+  halo.addColorStop(1, 'rgba(34, 211, 238, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, p.w * 0.78 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.rotate(p.angle);
+
+  // Fluffy multi-lobe dark cotton-candy puff wad
+  ctx.fillStyle = '#d946ef';
+  ctx.strokeStyle = '#1e0b36';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(-6, -4, 9.5, 0, Math.PI * 2);
+  ctx.arc(6, -3, 8.8, 0, Math.PI * 2);
+  ctx.arc(0, 6, 9.4, 0, Math.PI * 2);
+  ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner bright berry-pink fluffy swirls
+  ctx.fillStyle = '#f9a8d4';
+  ctx.beginPath();
+  ctx.arc(-3, -3, 5.8, 0, Math.PI * 2);
+  ctx.arc(4, 2, 4.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tiny electric-cyan sugar spark speck
+  ctx.fillStyle = '#a5f3fc';
+  ctx.beginPath();
+  ctx.arc(-5, -6, 2.1, 0, Math.PI * 2);
+  ctx.arc(5, 5, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+export function drawCandyFlyBoss(
+  ctx: CanvasRenderingContext2D,
+  boss: BossState,
+  time: number
+): void {
+  const cx = boss.x + boss.w / 2;
+  const cy = boss.y + boss.h / 2;
+  const isTelegraph = boss.phase === 'telegraph';
+  const isDash = boss.phase === 'dash';
+  const isDefeated = boss.phase === 'defeated';
+
+  // 1. Dash lock-on trajectory line during the 1-second pause telegraph!
+  if (isTelegraph && !isDefeated) {
+    const dvx = boss.dashTargetVx ?? boss.dir * 660;
+    const dvy = boss.dashTargetVy ?? 0;
+    const len = Math.max(1, Math.hypot(dvx, dvy));
+    const ux = dvx / len;
+    const uy = dvy / len;
+    const progress = Math.max(0, Math.min(1, 1 - boss.phaseTimer / 1.0));
+
+    ctx.save();
+    // Pulsing lock-on laser arrow showing exact dash path
+    ctx.strokeStyle = `rgba(251, 113, 133, ${0.42 + progress * 0.5})`;
+    ctx.lineWidth = 4 + progress * 3;
+    ctx.setLineDash([16, 12]);
+    ctx.lineDashOffset = -time * 120;
+    ctx.beginPath();
+    ctx.moveTo(cx + ux * 44, cy + uy * 44);
+    ctx.lineTo(cx + ux * 360, cy + uy * 360);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Contracting charge ring around the fly
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 88 - progress * 34, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Glowing red-magenta aura fill
+    const aura = ctx.createRadialGradient(cx, cy, 12, cx, cy, 84);
+    aura.addColorStop(0, `rgba(244, 63, 94, ${0.28 + progress * 0.35})`);
+    aura.addColorStop(1, 'rgba(244, 63, 94, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 84, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 2. Comet speed trails while dashing!
+  if (isDash) {
+    const dvx = boss.vx || boss.dir * 660;
+    const dvy = boss.vy;
+    const len = Math.max(1, Math.hypot(dvx, dvy));
+    const ux = dvx / len;
+    const uy = dvy / len;
+    ctx.save();
+    for (let i = 1; i <= 3; i++) {
+      ctx.globalAlpha = 0.28 / i;
+      ctx.fillStyle = i % 2 === 0 ? '#22d3ee' : '#f43f5e';
+      ctx.beginPath();
+      ctx.ellipse(cx - ux * i * 28, cy - uy * i * 28, 48 - i * 6, 36 - i * 4, Math.atan2(uy, ux), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.save();
+  const jitterX = isTelegraph ? Math.sin(time * 78) * 4.5 : 0;
+  const jitterY = isTelegraph ? Math.cos(time * 66) * 3.5 : 0;
+  ctx.translate(cx + jitterX, cy + jitterY);
+  if (boss.invulnTimer > 0 && Math.floor(boss.invulnTimer * 18) % 2 === 0 && !isDefeated) {
+    ctx.globalAlpha = 0.58;
+  }
+  if (isDefeated) {
+    ctx.rotate(Math.PI * 0.14);
+  }
+  ctx.scale(boss.dir * boss.squashX, boss.squashY);
+
+  const wingFlap = isDefeated ? 0.35 : Math.sin(boss.walkCycle * 1.45);
+  const flash = boss.hitFlash > 0;
+
+  // 3. Soft glowing threat shadow beneath hovering body
+  ctx.fillStyle = 'rgba(15, 7, 36, 0.35)';
+  ctx.beginPath();
+  ctx.ellipse(0, 56, 38, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Pair of big translucent iridescent storm wings (behind body)
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(-12 + side * 6, -18);
+    ctx.rotate(-0.48 + side * 0.22 + wingFlap * 0.52);
+    const wingGrad = ctx.createLinearGradient(0, -52, 0, 10);
+    wingGrad.addColorStop(0, isTelegraph || isDash ? 'rgba(251, 113, 133, 0.72)' : 'rgba(165, 243, 252, 0.72)');
+    wingGrad.addColorStop(0.55, 'rgba(192, 132, 252, 0.52)');
+    wingGrad.addColorStop(1, 'rgba(76, 29, 149, 0.25)');
+    ctx.fillStyle = wingGrad;
+    ctx.strokeStyle = isTelegraph || isDash ? '#fda4af' : '#e0f2fe';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(-26, -24, 34, 18, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Iridescent wing vein lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-4, -8);
+    ctx.quadraticCurveTo(-24, -22, -48, -28);
+    ctx.moveTo(-10, -10);
+    ctx.quadraticCurveTo(-26, -12, -42, -16);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 5. Tiny stubby dangling fly legs
+  ctx.strokeStyle = '#140826';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const lx = -14 + i * 14;
+    const kick = isDefeated ? 0 : Math.sin(boss.walkCycle * 0.7 + i * 1.4) * 5;
+    ctx.beginPath();
+    ctx.moveTo(lx, 24);
+    ctx.lineTo(lx - 4, 42 + kick * 0.5);
+    ctx.lineTo(lx + 6, 48 + kick);
+    ctx.stroke();
+  }
+
+  // 6. Big FAT striped candy abdomen (posterior bulbous belly)
+  ctx.save();
+  ctx.translate(-22, 6);
+  const abdGrad = ctx.createRadialGradient(-8, -12, 8, -4, 4, 42);
+  if (flash) {
+    abdGrad.addColorStop(0, '#ffffff');
+    abdGrad.addColorStop(1, '#fde047');
+  } else {
+    abdGrad.addColorStop(0, '#f472b6');
+    abdGrad.addColorStop(0.5, '#a21caf');
+    abdGrad.addColorStop(1, '#3b0764');
+  }
+  ctx.fillStyle = abdGrad;
+  ctx.strokeStyle = '#160726';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 38, 34, -0.14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Dark licorice candy stripes wrapped across the fat belly
+  if (!flash) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 36.5, 32.5, -0.14, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = '#1b0b34';
+    for (const sx of [-24, -6, 12]) {
+      ctx.beginPath();
+      ctx.roundRect(sx, -38, 9, 76, 4);
+      ctx.fill();
+    }
+    // Glossy sugar-glaze highlight + sprinkles
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(-6, -18, 22, 7.5, -0.16, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [spX, spY, col] of [
+      [-18, 12, '#67e8f9'],
+      [2, 16, '#fde047'],
+      [18, -6, '#6ee7b7'],
+      [-12, -4, '#fef08a'],
+    ] as const) {
+      ctx.fillStyle = col;
+      ctx.fillRect(spX, spY, 7, 3);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 7. Chunky furry plum thorax & round head
+  ctx.fillStyle = flash ? '#ffffff' : '#4c1d95';
+  ctx.strokeStyle = '#140826';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.ellipse(16, 2, 32, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Fluffy dark cotton-candy mane collar around neck
+  ctx.fillStyle = flash ? '#fef08a' : '#86198f';
+  for (let i = 0; i < 6; i++) {
+    const a = -1.2 + i * 0.48;
+    ctx.beginPath();
+    ctx.arc(10 + Math.cos(a) * 18, 2 + Math.sin(a) * 26, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Head dome
+  ctx.fillStyle = flash ? '#ffffff' : '#581c87';
+  ctx.strokeStyle = '#140826';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(32, -2, 26, 25, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Curled black-licorice antennae with glowing tips
+  ctx.strokeStyle = '#140826';
+  ctx.lineWidth = 3.2;
+  for (const off of [-6, 8]) {
+    ctx.beginPath();
+    ctx.moveTo(30 + off * 0.5, -24);
+    ctx.quadraticCurveTo(38 + off, -48, 52 + off * 0.8, -42);
+    ctx.stroke();
+    ctx.fillStyle = isTelegraph || isDash ? '#fb7185' : '#22d3ee';
+    ctx.beginPath();
+    ctx.arc(52 + off * 0.8, -42, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 8. Huge angry glowing compound eyes + furrowed brows
+  if (isDefeated) {
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 3.5;
+    for (const [ex, ey] of [
+      [34, -6],
+      [48, -4],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(ex - 6, ey - 6);
+      ctx.lineTo(ex + 6, ey + 6);
+      ctx.moveTo(ex + 6, ey - 6);
+      ctx.lineTo(ex - 6, ey + 6);
+      ctx.stroke();
+    }
+  } else {
+    const eyeGlow = isTelegraph || isDash ? '#f43f5e' : '#ef4444';
+    // Big outer compound eye
+    ctx.fillStyle = eyeGlow;
+    ctx.strokeStyle = '#140826';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.ellipse(38, -5, 13.5, 12.5, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner bright angry yellow iris + sharp pinpoint pupil
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(41, -4, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#140826';
+    ctx.beginPath();
+    ctx.arc(43, -4, 3, 0, Math.PI * 2);
+    ctx.fill();
+    // Eye sparkle
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(38, -8, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Far peeking angry eye
+    ctx.fillStyle = '#be123c';
+    ctx.beginPath();
+    ctx.ellipse(53, -6, 6.5, 9, 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Thick angry slanted brow!
+    ctx.strokeStyle = '#140826';
+    ctx.lineWidth = 5.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(24, -20);
+    ctx.lineTo(52, -10);
+    ctx.stroke();
+  }
+
+  // 9. Snarling proboscis mouth & tiny sharp sugar fangs
+  ctx.fillStyle = '#140826';
+  ctx.beginPath();
+  ctx.ellipse(42, 13, 12, 6.5, 0.1, 0, Math.PI);
+  ctx.fill();
+  ctx.fillStyle = '#fffaf0';
+  for (const fx of [36, 44, 50]) {
+    ctx.beginPath();
+    ctx.moveTo(fx - 3, 12);
+    ctx.lineTo(fx, 19);
+    ctx.lineTo(fx + 3, 12);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 10. Crisp exclamation warning mark above head during 1s pause before dash!
+  ctx.restore();
+  if (isTelegraph && !isDefeated) {
+    ctx.save();
+    ctx.translate(cx, boss.y - 28 + Math.sin(time * 28) * 3);
+    ctx.fillStyle = '#fef08a';
+    ctx.strokeStyle = '#be123c';
+    ctx.lineWidth = 4;
+    ctx.font = '800 34px Rubik, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeText('!', 0, 0);
+    ctx.fillText('!', 0, 0);
+    ctx.restore();
+  }
+}
+

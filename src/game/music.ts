@@ -23,9 +23,9 @@ export function selectMusicMode(
   inCandyStorm = false
 ): MusicMode {
   if (phase !== 'playing') return 'off';
+  if (bossActive) return 'boss';
   if (inCandyStorm) return 'candy_storm';
   if (inCandy) return 'candy';
-  if (bossActive) return 'boss';
   if (inMines) return 'mines';
   if (inForest) return 'forest';
   if (inCastle) return 'castle';

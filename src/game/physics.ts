@@ -964,9 +964,10 @@ export function stepPlayer(
   return events;
 }
 
-export function applyDamage(player: PlayerState, knockDir: number): void {
-  player.hp = Math.max(0, player.hp - 1);
-  player.damageTaken += 1;
+export function applyDamage(player: PlayerState, knockDir: number, amount = 1): void {
+  const dmg = Math.max(1, Math.round(amount));
+  player.hp = Math.max(0, player.hp - dmg);
+  player.damageTaken += dmg;
   player.combo = 0;
   player.invulnTimer = PHYSICS.invulnDuration;
   player.hurtTimer = PHYSICS.hurtDuration;

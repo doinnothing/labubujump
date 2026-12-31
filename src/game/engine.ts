@@ -2,18 +2,25 @@ import { GameAudio } from './audio';
 import { getBiomeBlendAtX, getCandyBiomeAtX } from './biomes';
 import {
   drawCandyCheckpoint,
+  drawCandyFlyBoss,
   drawCandyGoalFlag,
   drawCandySkyAndParallax,
   drawCandyStormCheckpoint,
+  drawCandyStormExitGate,
   drawCandyStormGoalFlag,
   drawCandyStormSkyAndParallax,
+  drawCottonProjectile,
 } from './drawCandy';
 import {
   createBossState,
   resolvePlayerBossCollision,
+  resolvePlayerCottonCollision,
   resolvePlayerDiamondCollision,
+  resolvePlayerFlyBossCollision,
   resolvePlayerLavaCollision,
   updateBoss,
+  updateCandyFlyBoss,
+  updateCottonProjectiles,
   updateDiamondProjectiles,
 } from './boss';
 import { getCharacterById } from './characters';
@@ -88,6 +95,7 @@ import type {
   BossState,
   Checkpoint,
   Coin,
+  CottonProjectile,
   DiamondProjectile,
   Enemy,
   GameOutcome,
@@ -190,10 +198,14 @@ export class LabubuGameEngine {
   private piranhas: PiranhaState[] = [];
   private boss: BossState | null = null;
   private minesBoss: BossState | null = null;
+  private candyBoss: BossState | null = null;
   private diamondProjectiles: DiamondProjectile[] = [];
   private diamondSeq = 0;
+  private cottonProjectiles: CottonProjectile[] = [];
+  private cottonSeq = 0;
   private exitGateOpen = 0;
   private minesExitOpen = 0;
+  private candyExitOpen = 0;
   private shopOpen = false;
   private nearbyMerchant: MerchantDef | null = null;
   private totalCoins = 0;
@@ -420,6 +432,9 @@ export class LabubuGameEngine {
             this.map.merchants ?? []
           );
           this.emitHud(true);
+        } else if (warp === 'candy-boss' && this.map.candyArena) {
+          this.warpPlayer(this.map.candyArena.arenaStartX + 120, this.map.candyArena.floorY - PHYSICS.playerH);
+          this.emitHud(true);
         }
         this.syncMusicMode();
       }
@@ -561,7 +576,9 @@ export class LabubuGameEngine {
     };
     resetUndefeatedBoss(this.boss);
     resetUndefeatedBoss(this.minesBoss);
+    resetUndefeatedBoss(this.candyBoss);
     this.diamondProjectiles = [];
+    this.cottonProjectiles = [];
 
     this.clearHeldInputs();
     this.outcome = 'none';
@@ -760,10 +777,20 @@ export class LabubuGameEngine {
     this.piranhas = createPiranhaStates(this.map.piranhas ?? []);
     this.boss = this.map.boss ? createBossState(this.map.boss) : null;
     this.minesBoss = this.map.minesBoss ? createBossState(this.map.minesBoss) : null;
+    this.candyBoss = this.map.candyBoss
+      ? createBossState(this.map.candyBoss, {
+          arenaFloorY: this.map.candyArena?.floorY ?? 484,
+          flyMinY: 112,
+          flyMaxY: (this.map.candyArena?.floorY ?? 484) - this.map.candyBoss.h - 24,
+        })
+      : null;
     this.diamondProjectiles = [];
     this.diamondSeq = 0;
+    this.cottonProjectiles = [];
+    this.cottonSeq = 0;
     this.exitGateOpen = 0;
     this.minesExitOpen = 0;
+    this.candyExitOpen = 0;
     this.shopOpen = false;
     this.nearbyMerchant = null;
     this.reviveUsed = false;
@@ -1167,6 +1194,26 @@ export class LabubuGameEngine {
       }
     }
 
+    // Keep player inside the elevated Candy Fly arena while the boss fight is active; open barrier after defeat
+    if (this.candyBoss && this.map.candyArena) {
+      if (this.candyBoss.phase !== 'defeated') {
+        const rightLockX = this.map.candyArena.arenaEndX - this.player.w - 4;
+        if (this.player.x > rightLockX) {
+          this.player.x = rightLockX;
+          if (this.player.vx > 0) this.player.vx = 0;
+        }
+        if (this.candyBoss.active) {
+          const lockX = this.map.candyArena.arenaStartX + 12;
+          if (this.player.x < lockX) {
+            this.player.x = lockX;
+            if (this.player.vx < 0) this.player.vx = 0;
+          }
+        }
+      } else if (this.candyExitOpen < 1) {
+        this.candyExitOpen = Math.min(1, this.candyExitOpen + dt * 0.9);
+      }
+    }
+
     // Castle entrance, Shadow Tower, Mystic Forest, Ruins, Whispering Thicket, Mines & Storm checkpoints
     for (const [cp, label] of [
       [this.secondCheckpoint, this.map.biomeMode === 'candy' ? 'Конфетки!' : 'Замок!'],
@@ -1174,7 +1221,7 @@ export class LabubuGameEngine {
       [this.fourthCheckpoint, this.map.biomeMode === 'candy' ? 'Шторм!' : 'Лес!'],
       [this.fifthCheckpoint, this.map.biomeMode === 'candy' ? 'Гроза!' : 'Руины!'],
       [this.sixthCheckpoint, this.map.biomeMode === 'candy' ? 'Вихрь!' : 'Чаща!'],
-      [this.seventhCheckpoint, 'Шахты!'],
+      [this.seventhCheckpoint, this.map.biomeMode === 'candy' ? 'Гнездо!' : 'Шахты!'],
       [this.eighthCheckpoint, 'Гроты!'],
       [this.ninthCheckpoint, 'Копи!'],
     ] as const) {
@@ -1187,7 +1234,7 @@ export class LabubuGameEngine {
           this.player.lastCheckpointY = cp.y - this.player.h - 4;
           this.player.score += 250;
           this.audio.playCheckpoint();
-          const isStormCp = label === 'Шторм!' || label === 'Гроза!' || label === 'Вихрь!';
+          const isStormCp = label === 'Шторм!' || label === 'Гроза!' || label === 'Вихрь!' || label === 'Гнездо!';
           const isCandyCp = label === 'Конфетки!' || label === 'Пик!';
           const isForestCp = label === 'Лес!' || label === 'Руины!' || label === 'Чаща!';
           const isMineCp = label === 'Шахты!' || label === 'Гроты!' || label === 'Копи!';
@@ -1435,6 +1482,146 @@ export class LabubuGameEngine {
       }
     }
 
+    // Flying Candy Fly boss AI (10 HP, cotton-candy shots, 1s pause + 2-HP dash)
+    if (this.candyBoss && this.candyBoss.phase !== 'defeated') {
+      const fEvents = updateCandyFlyBoss(
+        this.candyBoss,
+        this.player.x + this.player.w / 2,
+        this.player.y + this.player.h / 2,
+        dt
+      );
+      if (fEvents.roared) {
+        this.audio.playFlyBuzzDash();
+        this.trauma = Math.min(1, this.trauma + 0.36);
+      }
+      if (fEvents.telegraphed) {
+        this.audio.playFlyTelegraph();
+        this.spawnFloatingText(
+          this.candyBoss.x + this.candyBoss.w / 2,
+          this.candyBoss.y - 26,
+          'РЫВОК!',
+          '#fda4af'
+        );
+      }
+      if (fEvents.dashed) {
+        this.audio.playFlyBuzzDash();
+        this.trauma = Math.min(1, this.trauma + 0.32);
+        this.spawnBurst(
+          this.candyBoss.x + this.candyBoss.w / 2,
+          this.candyBoss.y + this.candyBoss.h / 2,
+          12,
+          '#f43f5e',
+          190
+        );
+      }
+      if (fEvents.shotCotton.length > 0) {
+        this.audio.playCottonShot();
+        const originBaseX = this.candyBoss.x + this.candyBoss.w / 2;
+        const originBaseY = this.candyBoss.y + this.candyBoss.h / 2;
+        for (const spec of fEvents.shotCotton) {
+          this.cottonSeq += 1;
+          const sz = 28;
+          const sx = originBaseX + spec.offsetX - sz / 2;
+          const sy = originBaseY + spec.offsetY - sz / 2;
+          this.cottonProjectiles.push({
+            id: `ct-${this.cottonSeq}`,
+            x: sx,
+            y: sy,
+            w: sz,
+            h: sz,
+            vx: spec.vx,
+            vy: spec.vy,
+            angle: 0,
+            spin: spec.vx >= 0 ? 4.8 : -4.8,
+            life: 4.8,
+            wobblePhase: this.cottonSeq * 0.9,
+          });
+          this.spawnBurst(sx + sz / 2, sy + sz / 2, 5, '#f9a8d4', 110);
+        }
+      }
+
+      const fCol = resolvePlayerFlyBossCollision(this.player, this.candyBoss, this.blocks, prevBottom);
+      if (fCol === 'stomped') {
+        this.audio.playBossHit();
+        this.hitstopTimer = 0.068;
+        this.trauma = Math.min(1, this.trauma + 0.58);
+        const bx = this.candyBoss.x + this.candyBoss.w / 2;
+        const by = this.candyBoss.y + 18;
+        this.spawnBurst(bx, by, 18, '#f472b6', 235, 'star');
+        this.spawnBurst(bx, by, 10, '#22d3ee', 190);
+        this.spawnFloatingText(bx, by - 26, `ШМЯК! ${this.candyBoss.hp}/${this.candyBoss.maxHp}`, '#f9a8d4');
+        this.emitHud(true);
+      } else if (fCol === 'defeated') {
+        this.audio.playBossVictoryFanfare();
+        this.hitstopTimer = 0.14;
+        this.trauma = 1;
+        for (const cp of this.cottonProjectiles) {
+          this.spawnBurst(cp.x + cp.w / 2, cp.y + cp.h / 2, 6, '#f9a8d4', 150, 'star');
+        }
+        this.cottonProjectiles = [];
+        const bx = this.candyBoss.x + this.candyBoss.w / 2;
+        const by = this.candyBoss.y + this.candyBoss.h / 2;
+        this.spawnBurst(bx, by, 38, '#f472b6', 310, 'star');
+        this.spawnBurst(bx, by, 28, '#22d3ee', 260, 'star');
+        this.spawnBurst(bx, by, 24, '#facc15', 220);
+        this.spawnFloatingText(bx, by - 64, 'ФИНИШ ОТКРЫТ! →', '#fbcfe8');
+        this.rewardDrops.push(...createBossRewardDrops(bx, by));
+        this.hearts.push({
+          id: 'candy-boss-heart',
+          x: bx,
+          y: by - 24,
+          vx: 0,
+          vy: -320,
+          hover: false,
+          life: 30,
+          maxLife: 30,
+          grounded: false,
+          phase: 0,
+        });
+        this.emitHud(true);
+      } else if (fCol === 'dash_hurt') {
+        this.audio.playHurt();
+        this.hitstopTimer = 0.085;
+        this.trauma = Math.min(1, this.trauma + 0.85);
+        this.spawnBurst(this.player.x + this.player.w / 2, this.player.y + 24, 20, '#f43f5e', 240);
+        this.spawnFloatingText(this.player.x + this.player.w / 2, this.player.y - 16, '-2 ❤', '#fb7185');
+        this.emitHud(true);
+      } else if (fCol === 'hurt') {
+        this.audio.playHurt();
+        this.hitstopTimer = 0.06;
+        this.trauma = Math.min(1, this.trauma + 0.56);
+        this.spawnBurst(this.player.x + this.player.w / 2, this.player.y + 24, 14, '#f472b6', 180);
+        this.emitHud(true);
+      }
+    } else if (this.candyBoss && this.candyBoss.phase === 'defeated') {
+      updateCandyFlyBoss(
+        this.candyBoss,
+        this.player.x + this.player.w / 2,
+        this.player.y + this.player.h / 2,
+        dt
+      );
+    }
+
+    // Update & collide Candy Fly's fluffy cotton-candy projectiles
+    if (this.cottonProjectiles.length > 0 && this.map.candyArena) {
+      const ca = this.map.candyArena;
+      updateCottonProjectiles(this.cottonProjectiles, ca.arenaStartX, ca.arenaEndX, ca.floorY, dt);
+      const hitCotton = resolvePlayerCottonCollision(this.player, this.cottonProjectiles);
+      if (hitCotton) {
+        this.audio.playHurt();
+        this.hitstopTimer = 0.055;
+        this.trauma = Math.min(1, this.trauma + 0.5);
+        this.spawnBurst(
+          hitCotton.x + hitCotton.w / 2,
+          hitCotton.y + hitCotton.h / 2,
+          14,
+          '#f9a8d4',
+          190
+        );
+        this.emitHud(true);
+      }
+    }
+
     const px = this.player.x + this.player.w / 2;
     const py = this.player.y + this.player.h;
 
@@ -1644,6 +1831,9 @@ export class LabubuGameEngine {
   }
 
   private getActiveBoss(): BossState | null {
+    if (this.candyBoss && this.candyBoss.active && this.candyBoss.phase !== 'defeated') {
+      return this.candyBoss;
+    }
     if (this.minesBoss && this.minesBoss.active && this.minesBoss.phase !== 'defeated') {
       return this.minesBoss;
     }
@@ -1860,6 +2050,14 @@ export class LabubuGameEngine {
       }
     }
 
+    // Elevated Candy Fly storm exit energy barrier guarding the Level 2 finish flag
+    if (this.map.candyArena) {
+      const ca = this.map.candyArena;
+      if (ca.arenaEndX + 100 >= visLeft && ca.arenaEndX - 100 <= visRight) {
+        drawCandyStormExitGate(ctx, ca.arenaEndX, ca.floorY, this.worldTime, this.candyExitOpen);
+      }
+    }
+
     // Checkpoints & finish flag (culled to camera viewport)
     for (const cp of [
       this.checkpoint,
@@ -1951,6 +2149,18 @@ export class LabubuGameEngine {
     for (const dp of this.diamondProjectiles) {
       if (dp.x + dp.w >= visLeft && dp.x <= visRight) {
         drawDiamondProjectile(ctx, dp, this.worldTime);
+      }
+    }
+
+    // Flying 10-HP angry fat Candy Fly boss in the elevated storm arena
+    if (this.candyBoss && this.candyBoss.x + this.candyBoss.w >= visLeft - 380 && this.candyBoss.x <= visRight + 380) {
+      drawCandyFlyBoss(ctx, this.candyBoss, this.worldTime);
+    }
+
+    // Stormy cotton-candy projectiles shot by the Candy Fly
+    for (const cp of this.cottonProjectiles) {
+      if (cp.x + cp.w >= visLeft && cp.x <= visRight) {
+        drawCottonProjectile(ctx, cp, this.worldTime);
       }
     }
 

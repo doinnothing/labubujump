@@ -35,7 +35,9 @@ export function getCandyBiomeAtX(worldX: number): BiomeBlend {
   const candyStorm = smoothstep((worldX - 11480) / 820);
   let id: BiomeId = candyStorm >= 0.5 ? 'candy_storm' : 'candy';
   let name = 'Розовые облака';
-  if (worldX >= 20400) {
+  if (worldX >= 24750) {
+    name = 'Гнездо мухи';
+  } else if (worldX >= 20400) {
     name = 'Эпицентр бури';
   } else if (worldX >= 17900) {
     name = 'Чёрный зефир';

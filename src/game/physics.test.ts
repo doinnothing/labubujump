@@ -4,9 +4,13 @@ import { getBiomeBlendAtX, getCandyBiomeAtX } from './biomes';
 import {
   createBossState,
   resolvePlayerBossCollision,
+  resolvePlayerCottonCollision,
   resolvePlayerDiamondCollision,
+  resolvePlayerFlyBossCollision,
   resolvePlayerLavaCollision,
   updateBoss,
+  updateCandyFlyBoss,
+  updateCottonProjectiles,
   updateDiamondProjectiles,
 } from './boss';
 import { LABUBU_CHARACTERS } from './characters';
@@ -1129,15 +1133,29 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.equal(level2.id, 'candy-clouds');
   assert.equal(level2.unlocked, true);
   assert.equal(level2.biomeMode, 'candy');
-  assert.equal(level2.worldWidth, 22400);
-  assert.equal(level2.goal.x, 22120);
+  assert.equal(level2.worldWidth, 27060);
+  assert.equal(level2.goal.x, 26780);
   assert.equal(level2.difficulty, 'Средний');
 
-  // No lava, piranha rivers, or bosses in Level 2
+  // No lava or piranha rivers in Level 2, and it hosts the dedicated Candy Fly boss arena
   assert.ok(!level2.lavaPools || level2.lavaPools.length === 0);
   assert.ok(!level2.riverPools || level2.riverPools.length === 0);
   assert.ok(!level2.boss);
   assert.ok(!level2.minesBoss);
+  assert.ok(level2.candyArena);
+  assert.ok(level2.candyBoss);
+  assert.equal(level2.candyBoss.name, 'Конфетная муха');
+  assert.equal(level2.candyBoss.maxHp, 10);
+
+  // Elevated boss arena has lots of one-way platforms and bounce pads for aerial fighting
+  const arenaOneWays = level2.blocks.filter(
+    (b) => b.oneWay && b.x >= level2.candyArena!.arenaStartX && b.x + b.w <= level2.candyArena!.arenaEndX
+  );
+  const arenaBounces = level2.blocks.filter(
+    (b) => b.kind === 'bounce' && b.x >= level2.candyArena!.arenaStartX && b.x + b.w <= level2.candyArena!.arenaEndX
+  );
+  assert.ok(arenaOneWays.length >= 10, `Expected >= 10 elevated arena platforms, got ${arenaOneWays.length}`);
+  assert.ok(arenaBounces.length >= 4, `Expected >= 4 arena bounce pads, got ${arenaBounces.length}`);
 
   // Merchant placed right before the end of the first biome and start of the dark storm biome
   assert.ok(level2.merchants && level2.merchants.length === 1);
@@ -1145,13 +1163,14 @@ test('Level 2 (candy-clouds) has transition merchant, long harder dark storm bio
   assert.equal(level2.merchants[0].x, 11460);
   assert.equal(level2.merchants[0].y, 506);
 
-  // Six scenic checkpoints spaced across both biomes
+  // Seven scenic checkpoints spaced across both biomes and before the boss arena
   assert.equal(level2.checkpoint.x, 3100);
   assert.equal(level2.secondCheckpoint?.x, 6120);
   assert.equal(level2.thirdCheckpoint?.x, 9020);
   assert.equal(level2.fourthCheckpoint?.x, 12160);
   assert.equal(level2.fifthCheckpoint?.x, 15360);
   assert.equal(level2.sixthCheckpoint?.x, 18520);
+  assert.equal(level2.seventhCheckpoint?.x, 24455);
 
   // Distinct multi-elevation cloud design (not a single flat ground plane)
   const grounds = level2.blocks
@@ -1231,6 +1250,7 @@ test('candy biomes, storm biomes, music modes, and candy enemies behave properly
   assert.equal(getCandyBiomeAtX(16000).name, 'Лакричная бездна');
   assert.equal(getCandyBiomeAtX(19000).name, 'Чёрный зефир');
   assert.equal(getCandyBiomeAtX(21000).name, 'Эпицентр бури');
+  assert.equal(getCandyBiomeAtX(25000).name, 'Гнездо мухи');
   assert.equal(getCandyBiomeAtX(100).candy, 1);
   assert.equal(getCandyBiomeAtX(100).candyStorm, 0);
   assert.ok(getCandyBiomeAtX(11890).candyStorm > 0 && getCandyBiomeAtX(11890).candyStorm < 1);
@@ -1239,6 +1259,7 @@ test('candy biomes, storm biomes, music modes, and candy enemies behave properly
 
   assert.equal(selectMusicMode('playing', false, false, false, false, true, false), 'candy');
   assert.equal(selectMusicMode('playing', false, false, false, false, true, true), 'candy_storm');
+  assert.equal(selectMusicMode('playing', false, true, false, false, true, true), 'boss');
   assert.equal(selectMusicMode('title', false, false, false, false, true, true), 'off');
 
   const bear = {
@@ -1341,3 +1362,110 @@ test('candy biomes, storm biomes, music modes, and candy enemies behave properly
   assert.ok(stormDrop);
   assert.equal(stormDrop.hover, true, 'storm_puff heart drops should hover');
 });
+
+test('Candy Fly boss has 10 HP, shoots cotton candy, pauses 1s before dashing for 2 HP damage', () => {
+  const level2 = MAPS[1];
+  const cfg = level2.candyBoss!;
+  const fly = createBossState(cfg, {
+    arenaFloorY: level2.candyArena!.floorY,
+    flyMinY: 112,
+    flyMaxY: level2.candyArena!.floorY - cfg.h - 24,
+  });
+  assert.equal(fly.maxHp, 10);
+  assert.equal(fly.hp, 10);
+
+  // Trigger fight
+  const wake = updateCandyFlyBoss(fly, cfg.triggerX + 40, 320, 1 / 60);
+  assert.equal(wake.roared, true);
+  assert.equal(fly.active, true);
+  assert.equal(fly.phase, 'patrol');
+
+  // Step through hovering until she shoots cotton candy AND enters 1s dash telegraph
+  let sawShot = false;
+  let sawTelegraph = false;
+  for (let i = 0; i < 400; i++) {
+    const ev = updateCandyFlyBoss(fly, 25300, 320, 1 / 60);
+    if (ev.shotCotton.length > 0) sawShot = true;
+    if (ev.telegraphed) {
+      sawTelegraph = true;
+      break;
+    }
+  }
+  assert.ok(sawShot, 'Candy Fly should fire cotton candy projectiles while fluttering');
+  assert.ok(sawTelegraph, 'Candy Fly should enter telegraph pause before dashing');
+  assert.equal(fly.phase, 'telegraph');
+  assert.equal(fly.vx, 0);
+  assert.equal(fly.vy, 0);
+  assert.ok(Math.abs(fly.phaseTimer - 1.0) < 0.05, `Expected ~1.0s pause, got ${fly.phaseTimer}`);
+
+  // Confirm she stays frozen during the 1-second pause and then dashes
+  let sawDash = false;
+  for (let i = 0; i < 70; i++) {
+    const ev = updateCandyFlyBoss(fly, 25300, 320, 1 / 60);
+    if (i < 50) {
+      assert.equal(fly.vx, 0, 'Fly must pause stationary before dashing');
+      assert.equal(fly.vy, 0, 'Fly must pause stationary before dashing');
+    }
+    if (ev.dashed) {
+      sawDash = true;
+      break;
+    }
+  }
+  assert.ok(sawDash, 'Candy Fly should launch a dash after pausing for 1 second');
+  assert.equal(fly.phase, 'dash');
+  assert.ok(Math.hypot(fly.vx, fly.vy) >= 600, 'Dash should be a fast burst');
+
+  // Dash impact deals 2 HP immediately!
+  const player = createInitialPlayer(fly.x + 30, fly.y + 30, 5);
+  const dashRes = resolvePlayerFlyBossCollision(player, fly, [], player.y + player.h);
+  assert.equal(dashRes, 'dash_hurt');
+  assert.equal(player.hp, 3, 'Dash hit must deal 2 HP damage immediately');
+  assert.equal(player.damageTaken, 2);
+
+  // Cotton candy projectile moves and deals 1 HP damage
+  const p2 = createInitialPlayer(25500, 300, 5);
+  const shots = [
+    {
+      id: 'ct-1',
+      x: 25510,
+      y: 310,
+      w: 28,
+      h: 28,
+      vx: -300,
+      vy: 0,
+      angle: 0,
+      spin: -4.8,
+      life: 3,
+      wobblePhase: 0,
+    },
+  ];
+  updateCottonProjectiles(shots, 24820, 26420, 484, 1 / 60);
+  assert.ok(shots[0].x < 25510);
+  const cHit = resolvePlayerCottonCollision(p2, shots);
+  assert.ok(cHit);
+  assert.equal(p2.hp, 4);
+
+  // Exactly 10 stomps defeat the Candy Fly boss
+  fly.phase = 'patrol';
+  fly.x = 25400;
+  fly.y = 260;
+  const stomper = createInitialPlayer(25430, 260 - 52, 5);
+  for (let i = 1; i <= 10; i++) {
+    fly.invulnTimer = 0;
+    fly.phase = 'patrol';
+    stomper.x = fly.x + 30;
+    stomper.y = fly.y - 36;
+    stomper.vy = 220;
+    const prevBottom = fly.y + 4;
+    const res = resolvePlayerFlyBossCollision(stomper, fly, [], prevBottom);
+    if (i < 10) {
+      assert.equal(res, 'stomped');
+      assert.equal(fly.hp, 10 - i);
+    } else {
+      assert.equal(res, 'defeated');
+      assert.equal(fly.hp, 0);
+      assert.equal(fly.phase, 'defeated');
+    }
+  }
+});
+

@@ -149,7 +149,7 @@ export interface CastleConfig {
   banners: { x: number; y: number; h: number }[];
 }
 
-export type BossPhase = 'dormant' | 'patrol' | 'telegraph' | 'charge' | 'hop' | 'hurt' | 'defeated';
+export type BossPhase = 'dormant' | 'patrol' | 'telegraph' | 'charge' | 'dash' | 'hop' | 'hurt' | 'defeated';
 
 export interface BossConfig {
   id: string;
@@ -193,6 +193,15 @@ export interface BossState {
   defeatTimer: number;
   grounded: boolean;
   roaredOnTrigger: boolean;
+  /** Optional flying-boss timers & locked dash vector */
+  hoverPhase?: number;
+  shotTimer?: number;
+  dashTimer?: number;
+  dashTargetVx?: number;
+  dashTargetVy?: number;
+  arenaFloorY?: number;
+  flyMinY?: number;
+  flyMaxY?: number;
 }
 
 export interface MovingPlatform {
@@ -264,6 +273,21 @@ export interface DiamondProjectile {
   spin: number;
   life: number;
   color: 'cyan' | 'amethyst';
+}
+
+/** Fluffy stormy cotton-candy glob shot by the Candy Fly boss */
+export interface CottonProjectile {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  spin: number;
+  life: number;
+  wobblePhase: number;
 }
 
 export type EnemyKind =
@@ -403,6 +427,12 @@ export interface MapDefinition {
     floorY: number;
   };
   minesBoss?: BossConfig;
+  candyArena?: {
+    arenaStartX: number;
+    arenaEndX: number;
+    floorY: number;
+  };
+  candyBoss?: BossConfig;
   coins: Omit<Coin, 'collected'>[];
   enemies: Omit<
     Enemy,

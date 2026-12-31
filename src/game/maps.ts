@@ -1858,7 +1858,7 @@ export const MAPS: MapDefinition[] = [
     difficulty: 'Средний',
     unlocked: true,
     biomeMode: 'candy',
-    worldWidth: 22400,
+    worldWidth: 27060,
     worldHeight: 720,
     spawnX: 110,
     spawnY: 510 - 64,
@@ -2068,10 +2068,51 @@ export const MAPS: MapDefinition[] = [
       { id: 'ccs-s18', x: 21145, y: 294, w: 160, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
       { id: 'ccs-c8', x: 21201, y: 186, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 5 },
 
-      // Approach step & Grand Storm Summit Goal Terrace
+      // Approach step & extended storm ridge (Zone 8 extended)
       { id: 'ccs-g14', x: 21445, y: 518, w: 140, h: 270, kind: 'ground', style: 'candy_storm' },
-      { id: 'ccs-g15', x: 21685, y: 454, w: 715, h: 335, kind: 'ground', style: 'candy_storm' },
-      { id: 'ccs-s19', x: 21775, y: 344, w: 165, h: 26, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-g15', x: 21685, y: 492, w: 535, h: 295, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-s19', x: 21775, y: 378, w: 165, h: 26, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-bn13', x: 22090, y: 458, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s20', x: 22275, y: 318, w: 170, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c9', x: 22336, y: 210, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 5 },
+
+      // Storm Chasm 3 (22220..22880) — rapid lifts & sky-island bounce
+      { id: 'ccs-s21', x: 22550, y: 432, w: 140, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-bn14', x: 22586, y: 398, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s22', x: 22670, y: 244, w: 180, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+
+      // Final licorice gauntlet before boss sanctuary
+      { id: 'ccs-g16', x: 22880, y: 478, w: 460, h: 310, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-g17', x: 23495, y: 528, w: 350, h: 260, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-pp6', x: 23620, y: 422, w: 68, h: 106, kind: 'pipe', style: 'candy_storm' },
+      { id: 'ccs-bn15', x: 23725, y: 494, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s23', x: 23815, y: 316, w: 175, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c10', x: 23878, y: 208, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 5 },
+      { id: 'ccs-g18', x: 24000, y: 486, w: 140, h: 300, kind: 'ground', style: 'candy_storm' },
+
+      // Checkpoint 7 pre-boss elevated terrace
+      { id: 'ccs-g19', x: 24285, y: 460, w: 415, h: 325, kind: 'ground', style: 'candy_storm' },
+
+      // === ELEVATED BOSS ARENA: Гнездо мухи (24820..26420, floorY: 484) & Finish Terrace ===
+      { id: 'ccs-arena-floor', x: 24780, y: 484, w: 2280, h: 300, kind: 'ground', style: 'candy_storm' },
+      // Floor bounce pads for instant aerial evasion & stomp setups
+      { id: 'ccs-abn1', x: 24865, y: 450, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-abn2', x: 25335, y: 450, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-abn3', x: 25835, y: 450, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-abn4', x: 26305, y: 450, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      // Tier 1 elevated arena platforms (y: 386)
+      { id: 'ccs-ap1', x: 24950, y: 386, w: 215, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-ap2', x: 25495, y: 386, w: 250, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-ap3', x: 26075, y: 386, w: 215, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      // Tier 2 elevated arena platforms (y: 290)
+      { id: 'ccs-ap4', x: 24855, y: 290, w: 190, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-ap5', x: 25210, y: 290, w: 220, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-ap6', x: 25810, y: 290, w: 220, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-ap7', x: 26195, y: 290, w: 190, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      // Tier 3 high aerial perches (y: 198)
+      { id: 'ccs-ap8', x: 25095, y: 198, w: 190, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-ap9', x: 25505, y: 198, w: 230, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-ap10', x: 25955, y: 198, w: 190, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
     ],
     movingPlatforms: [
       // Ferry 1: gentle horizontal cotton-candy bridge out of Checkpoint 1 hub
@@ -2219,6 +2260,34 @@ export const MAPS: MapDefinition[] = [
         phase: 0.7,
         style: 'candy_storm',
       },
+      {
+        id: 'ccs-mp7',
+        x: 22320,
+        y: 458,
+        w: 96,
+        h: 26,
+        baseX: 22320,
+        baseY: 458,
+        rangeX: 55,
+        rangeY: 0,
+        speed: 2.5,
+        phase: 0.3,
+        style: 'candy_storm',
+      },
+      {
+        id: 'ccs-mp8',
+        x: 22740,
+        y: 430,
+        w: 96,
+        h: 26,
+        baseX: 22740,
+        baseY: 430,
+        rangeX: 0,
+        rangeY: 66,
+        speed: 2.6,
+        phase: 1.4,
+        style: 'candy_storm',
+      },
     ],
     merchants: [
       {
@@ -2230,6 +2299,24 @@ export const MAPS: MapDefinition[] = [
         theme: 'candy',
       },
     ],
+    candyArena: {
+      arenaStartX: 24820,
+      arenaEndX: 26420,
+      floorY: 484,
+    },
+    candyBoss: {
+      id: 'boss-candy-fly',
+      name: 'Конфетная муха',
+      x: 25820,
+      y: 220,
+      w: 112,
+      h: 96,
+      maxHp: 10,
+      minX: 24865,
+      maxX: 26275,
+      baseY: 238,
+      triggerX: 24960,
+    },
     coins: [
       // Zone 1: Sky Launch ascending arcs
       { id: 'cc-coin001', x: 260, y: 452, phase: 0.0 },
@@ -2433,6 +2520,22 @@ export const MAPS: MapDefinition[] = [
       { id: 'ccs-coin066', x: 21920, y: 292, phase: 2.1 },
       { id: 'ccs-coin067', x: 22005, y: 344, phase: 2.4 },
       { id: 'ccs-coin068', x: 22045, y: 396, phase: 2.7 },
+      // Extended storm stretch & pre-boss terrace
+      { id: 'ccs-coin069', x: 22315, y: 268, phase: 3.0 },
+      { id: 'ccs-coin070', x: 22395, y: 268, phase: 3.3 },
+      { id: 'ccs-coin071', x: 22620, y: 296, phase: 3.6 },
+      { id: 'ccs-coin072', x: 22715, y: 192, phase: 3.9 },
+      { id: 'ccs-coin073', x: 22805, y: 192, phase: 4.2 },
+      { id: 'ccs-coin074', x: 23045, y: 424, phase: 4.5 },
+      { id: 'ccs-coin075', x: 23175, y: 424, phase: 4.8 },
+      { id: 'ccs-coin076', x: 23654, y: 356, phase: 5.1 },
+      { id: 'ccs-coin077', x: 23865, y: 262, phase: 5.4 },
+      { id: 'ccs-coin078', x: 23945, y: 262, phase: 5.7 },
+      { id: 'ccs-coin079', x: 24070, y: 432, phase: 0.2 },
+      // Victory finish terrace coins
+      { id: 'ccs-coin080', x: 26560, y: 430, phase: 0.5 },
+      { id: 'ccs-coin081', x: 26630, y: 414, phase: 0.8 },
+      { id: 'ccs-coin082', x: 26700, y: 430, phase: 1.1 },
     ],
     enemies: [
       {
@@ -2624,9 +2727,16 @@ export const MAPS: MapDefinition[] = [
       { id: 'ccs-e23', kind: 'licorice_hopper', x: 20615, y: 536 - 46, w: 40, h: 46, minX: 20535, maxX: 20695, baseY: 536 - 46, phase: 0.4 },
       { id: 'ccs-e24', kind: 'storm_puff', x: 21080, y: 256, w: 48, h: 36, minX: 20880, maxX: 21280, baseY: 256, phase: 1.5 },
       { id: 'ccs-e25', kind: 'storm_puff', x: 21455, y: 382, w: 48, h: 36, minX: 21310, maxX: 21610, baseY: 382, phase: 2.1 },
-      { id: 'ccs-e26', kind: 'dark_gummy_bear', x: 21835, y: 454 - 40, w: 44, h: 40, minX: 21700, maxX: 21965, baseY: 454 - 40, phase: 0.9 },
-      { id: 'ccs-e27', kind: 'licorice_hopper', x: 21985, y: 454 - 46, w: 40, h: 46, minX: 21895, maxX: 22065, baseY: 454 - 46, phase: 0.1 },
-      { id: 'ccs-e28', kind: 'storm_puff', x: 21965, y: 274, w: 48, h: 36, minX: 21760, maxX: 22120, baseY: 274, phase: 1.7 },
+      { id: 'ccs-e26', kind: 'dark_gummy_bear', x: 21835, y: 492 - 40, w: 44, h: 40, minX: 21700, maxX: 21965, baseY: 492 - 40, phase: 0.9 },
+      { id: 'ccs-e27', kind: 'licorice_hopper', x: 21985, y: 492 - 46, w: 40, h: 46, minX: 21895, maxX: 22065, baseY: 492 - 46, phase: 0.1 },
+      { id: 'ccs-e28', kind: 'storm_puff', x: 21965, y: 296, w: 48, h: 36, minX: 21760, maxX: 22120, baseY: 296, phase: 1.7 },
+      // Extended storm stretch patrols
+      { id: 'ccs-e29', kind: 'storm_puff', x: 22580, y: 318, w: 48, h: 36, minX: 22410, maxX: 22770, baseY: 318, phase: 0.5 },
+      { id: 'ccs-e30', kind: 'dark_gummy_bear', x: 23050, y: 478 - 40, w: 44, h: 40, minX: 22905, maxX: 23235, baseY: 478 - 40, phase: 1.2 },
+      { id: 'ccs-e31', kind: 'licorice_hopper', x: 23230, y: 478 - 46, w: 40, h: 46, minX: 23140, maxX: 23310, baseY: 478 - 46, phase: 0.3 },
+      { id: 'ccs-e32', kind: 'dark_gummy_bear', x: 23560, y: 528 - 40, w: 44, h: 40, minX: 23505, maxX: 23605, baseY: 528 - 40, phase: 2.0 },
+      { id: 'ccs-e33', kind: 'storm_puff', x: 23870, y: 266, w: 48, h: 36, minX: 23680, maxX: 24040, baseY: 266, phase: 1.0 },
+      { id: 'ccs-e34', kind: 'licorice_hopper', x: 24070, y: 486 - 46, w: 40, h: 46, minX: 24010, maxX: 24120, baseY: 486 - 46, phase: 1.5 },
     ],
     checkpoint: { x: 3100, y: 500 },
     secondCheckpoint: { x: 6120, y: 516 },
@@ -2634,7 +2744,8 @@ export const MAPS: MapDefinition[] = [
     fourthCheckpoint: { x: 12160, y: 526 },
     fifthCheckpoint: { x: 15360, y: 510 },
     sixthCheckpoint: { x: 18520, y: 502 },
-    goal: { x: 22120, y: 454, h: 220 },
+    seventhCheckpoint: { x: 24455, y: 460 },
+    goal: { x: 26780, y: 484, h: 220 },
     decor: [
       // Zone 1: Розовые облака
       { x: 38, y: 510, kind: 'cotton_tree', scale: 1.12, variant: 0 },
@@ -2760,12 +2871,25 @@ export const MAPS: MapDefinition[] = [
       { x: 20675, y: 536, kind: 'storm_bush', scale: 1.04, variant: 0 },
       { x: 21095, y: 568, kind: 'licorice_cane', scale: 1.1, variant: 0 },
       { x: 21515, y: 518, kind: 'dark_lollipop', scale: 1.14, variant: 1 },
-      { x: 21740, y: 454, kind: 'storm_tree', scale: 1.26, variant: 1 },
-      { x: 21925, y: 454, kind: 'licorice_cane', scale: 1.16, variant: 0 },
-      { x: 22015, y: 454, kind: 'dark_macaron', scale: 1.08, variant: 0 },
-      { x: 22215, y: 454, kind: 'dark_cupcake', scale: 1.28, variant: 0 },
-      { x: 22290, y: 454, kind: 'storm_tree', scale: 1.24, variant: 2 },
-      { x: 22355, y: 454, kind: 'dark_lollipop', scale: 1.22, variant: 0 },
+      { x: 21740, y: 492, kind: 'storm_tree', scale: 1.2, variant: 1 },
+      { x: 21925, y: 492, kind: 'licorice_cane', scale: 1.14, variant: 0 },
+      { x: 22170, y: 492, kind: 'dark_macaron', scale: 1.06, variant: 0 },
+      { x: 22950, y: 478, kind: 'storm_tree', scale: 1.18, variant: 2 },
+      { x: 23135, y: 478, kind: 'dark_lollipop', scale: 1.22, variant: 0 },
+      { x: 23285, y: 478, kind: 'storm_bush', scale: 1.06, variant: 1 },
+      { x: 23545, y: 528, kind: 'licorice_cane', scale: 1.12, variant: 1 },
+      { x: 24345, y: 460, kind: 'storm_tree', scale: 1.22, variant: 0 },
+      { x: 24570, y: 460, kind: 'dark_cupcake', scale: 1.08, variant: 0 },
+      { x: 24635, y: 460, kind: 'storm_sign', scale: 1.12, variant: 0 },
+      // Elevated boss arena perimeter decor & finish terrace
+      { x: 25030, y: 484, kind: 'storm_bush', scale: 1.04, variant: 0 },
+      { x: 25620, y: 484, kind: 'dark_macaron', scale: 1.08, variant: 1 },
+      { x: 26170, y: 484, kind: 'storm_bush', scale: 1.04, variant: 1 },
+      { x: 26520, y: 484, kind: 'storm_tree', scale: 1.28, variant: 1 },
+      { x: 26635, y: 484, kind: 'licorice_cane', scale: 1.18, variant: 0 },
+      { x: 26895, y: 484, kind: 'dark_cupcake', scale: 1.3, variant: 0 },
+      { x: 26970, y: 484, kind: 'storm_tree', scale: 1.24, variant: 2 },
+      { x: 27020, y: 484, kind: 'dark_lollipop', scale: 1.24, variant: 0 },
     ],
   },
   {
