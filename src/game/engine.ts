@@ -1,5 +1,13 @@
 import { GameAudio } from './audio';
-import { getBiomeBlendAtX } from './biomes';
+import { getBiomeBlendAtX, getCandyBiomeAtX } from './biomes';
+import {
+  drawCandyCheckpoint,
+  drawCandyGoalFlag,
+  drawCandySkyAndParallax,
+  drawCandyStormCheckpoint,
+  drawCandyStormGoalFlag,
+  drawCandyStormSkyAndParallax,
+} from './drawCandy';
 import {
   createBossState,
   resolvePlayerBossCollision,
@@ -201,9 +209,9 @@ export class LabubuGameEngine {
 
   // Unified input state
   private keys = new Set<string>();
-  private touchLeft = false;
-  private touchRight = false;
-  private touchJumpHeld = false;
+  private touchLeftIds = new Set<number>();
+  private touchRightIds = new Set<number>();
+  private touchJumpIds = new Set<number>();
   private jumpQueued = false;
   private dashQueued = false;
 
@@ -261,9 +269,15 @@ export class LabubuGameEngine {
     this.handleResize();
     this.emitHud(true);
 
-    // Respect ?autostart=1 (and optional ?warp=gate|lava|boss for instant inspection)
+    // Respect ?map=<id> and ?autostart=1 (and optional ?warp=gate|lava|boss for instant inspection)
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      const mapParam = params.get('map');
+      if (mapParam) {
+        this.map = getMapById(mapParam);
+        this.loadLevelState(this.map.id);
+        this.emitHud(true);
+      }
       if (params.get('autostart') === '1') {
         this.startGame();
         const warp = params.get('warp');
@@ -394,6 +408,18 @@ export class LabubuGameEngine {
           }
           this.exitGateOpen = 1;
           this.warpPlayer(43020, 560 - PHYSICS.playerH);
+        } else if (warp === 'storm' && this.map.biomeMode === 'candy') {
+          this.player.coins = 120;
+          this.player.gold = 120;
+          this.warpPlayer(11340, 506 - PHYSICS.playerH);
+          this.nearbyMerchant = findNearbyMerchant(
+            this.player.x,
+            this.player.w,
+            this.player.y,
+            this.player.h,
+            this.map.merchants ?? []
+          );
+          this.emitHud(true);
         }
         this.syncMusicMode();
       }
@@ -424,6 +450,11 @@ export class LabubuGameEngine {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onWindowBlur);
+    window.removeEventListener('pagehide', this.onWindowBlur);
+    window.removeEventListener('contextmenu', this.onWindowBlur);
+    window.removeEventListener('pointerup', this.onGlobalPointerUp);
+    window.removeEventListener('pointercancel', this.onGlobalPointerUp);
+    window.removeEventListener('touchcancel', this.onWindowBlur);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.audio.destroy();
     this.canvas.remove();
@@ -451,7 +482,17 @@ export class LabubuGameEngine {
   public setMap(mapId: string): void {
     this.map = getMapById(mapId);
     this.loadLevelState(this.map.id);
+    this.syncMusicMode();
     this.emitHud(true);
+  }
+
+  public playMap(mapId: string): void {
+    this.map = getMapById(mapId);
+    this.startGame();
+  }
+
+  private getBiomeAtX(worldX: number) {
+    return this.map.biomeMode === 'candy' ? getCandyBiomeAtX(worldX) : getBiomeBlendAtX(worldX);
   }
 
   public toggleMute(): void {
@@ -602,12 +643,27 @@ export class LabubuGameEngine {
     this.emitHud(true);
   }
 
-  public setTouchControl(control: 'left' | 'right' | 'jump' | 'dash', active: boolean): void {
-    if (control === 'left') this.touchLeft = active;
-    if (control === 'right') this.touchRight = active;
+  public setTouchControl(
+    control: 'left' | 'right' | 'jump' | 'dash',
+    active: boolean,
+    pointerId = -1
+  ): void {
+    if (control === 'left') {
+      if (active) this.touchLeftIds.add(pointerId);
+      else this.touchLeftIds.delete(pointerId);
+    }
+    if (control === 'right') {
+      if (active) this.touchRightIds.add(pointerId);
+      else this.touchRightIds.delete(pointerId);
+    }
     if (control === 'jump') {
-      if (active && !this.touchJumpHeld) this.jumpQueued = true;
-      this.touchJumpHeld = active;
+      const wasHeld = this.touchJumpIds.size > 0;
+      if (active) {
+        if (!wasHeld) this.jumpQueued = true;
+        this.touchJumpIds.add(pointerId);
+      } else {
+        this.touchJumpIds.delete(pointerId);
+      }
     }
     if (control === 'dash' && active) {
       this.dashQueued = true;
@@ -665,7 +721,12 @@ export class LabubuGameEngine {
       koVy: 0,
       dir: -1,
       telegraphTimer: 0,
-      grounded: e.kind !== 'wasp' && e.kind !== 'wisp' && e.kind !== 'bat',
+      grounded:
+        e.kind !== 'wasp' &&
+        e.kind !== 'wisp' &&
+        e.kind !== 'bat' &&
+        e.kind !== 'candy_puff' &&
+        e.kind !== 'storm_puff',
       hitFlash: 0,
     }));
     this.checkpoint = {
@@ -733,9 +794,9 @@ export class LabubuGameEngine {
 
   private clearHeldInputs(): void {
     this.keys.clear();
-    this.touchLeft = false;
-    this.touchRight = false;
-    this.touchJumpHeld = false;
+    this.touchLeftIds.clear();
+    this.touchRightIds.clear();
+    this.touchJumpIds.clear();
     this.jumpQueued = false;
     this.dashQueued = false;
   }
@@ -746,6 +807,11 @@ export class LabubuGameEngine {
     window.addEventListener('keydown', this.onKeyDown, { passive: false });
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onWindowBlur);
+    window.addEventListener('pagehide', this.onWindowBlur);
+    window.addEventListener('contextmenu', this.onWindowBlur);
+    window.addEventListener('pointerup', this.onGlobalPointerUp);
+    window.addEventListener('pointercancel', this.onGlobalPointerUp);
+    window.addEventListener('touchcancel', this.onWindowBlur);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
@@ -770,7 +836,29 @@ export class LabubuGameEngine {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+    ) {
+      return;
+    }
+
+    if (typeof document !== 'undefined' && !document.hasFocus()) {
+      this.clearHeldInputs();
+      return;
+    }
+
     const code = e.code;
+
+    // Prevent stuck movement keys when macOS Command or Ctrl/OS shortcuts intercept keyup
+    if (code === 'MetaLeft' || code === 'MetaRight' || e.key === 'Meta') {
+      this.clearHeldInputs();
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) {
+      return;
+    }
 
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
       e.preventDefault();
@@ -836,11 +924,29 @@ export class LabubuGameEngine {
       }
     }
 
+    // Do not latch movement when Alt is held (prevents Alt+Shift layout switch sticking)
+    if (e.altKey) return;
+
     this.keys.add(code);
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'MetaLeft' || e.code === 'MetaRight' || e.key === 'Meta') {
+      this.clearHeldInputs();
+      return;
+    }
     this.keys.delete(e.code);
+    // Layout-agnostic release safeguard (Latin & Cyrillic WASD)
+    const k = e.key.toLowerCase();
+    if (k === 'a' || k === 'ф') this.keys.delete('KeyA');
+    if (k === 'd' || k === 'в') this.keys.delete('KeyD');
+    if (k === 'w' || k === 'ц') this.keys.delete('KeyW');
+  };
+
+  private onGlobalPointerUp = (e: PointerEvent): void => {
+    this.touchLeftIds.delete(e.pointerId);
+    this.touchRightIds.delete(e.pointerId);
+    this.touchJumpIds.delete(e.pointerId);
   };
 
   private onWindowBlur = (): void => {
@@ -972,13 +1078,19 @@ export class LabubuGameEngine {
     updateEnemies(this.enemies, dt, this.worldTime);
 
     const input: InputState = {
-      left: this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.touchLeft,
-      right: this.keys.has('ArrowRight') || this.keys.has('KeyD') || this.touchRight,
+      left:
+        this.keys.has('ArrowLeft') ||
+        this.keys.has('KeyA') ||
+        this.touchLeftIds.size > 0,
+      right:
+        this.keys.has('ArrowRight') ||
+        this.keys.has('KeyD') ||
+        this.touchRightIds.size > 0,
       jumpHeld:
         this.keys.has('Space') ||
         this.keys.has('ArrowUp') ||
         this.keys.has('KeyW') ||
-        this.touchJumpHeld,
+        this.touchJumpIds.size > 0,
       jumpJustPressed: this.jumpQueued,
       dashJustPressed: this.dashQueued,
     };
@@ -1055,12 +1167,12 @@ export class LabubuGameEngine {
       }
     }
 
-    // Castle entrance, Shadow Tower, Mystic Forest, Ruins, Whispering Thicket & Mines checkpoints
+    // Castle entrance, Shadow Tower, Mystic Forest, Ruins, Whispering Thicket, Mines & Storm checkpoints
     for (const [cp, label] of [
-      [this.secondCheckpoint, 'Замок!'],
-      [this.thirdCheckpoint, 'Башня!'],
-      [this.fourthCheckpoint, 'Лес!'],
-      [this.fifthCheckpoint, 'Руины!'],
+      [this.secondCheckpoint, this.map.biomeMode === 'candy' ? 'Конфетки!' : 'Замок!'],
+      [this.thirdCheckpoint, this.map.biomeMode === 'candy' ? 'Пик!' : 'Башня!'],
+      [this.fourthCheckpoint, this.map.biomeMode === 'candy' ? 'Шторм!' : 'Лес!'],
+      [this.fifthCheckpoint, this.map.biomeMode === 'candy' ? 'Гроза!' : 'Руины!'],
       [this.sixthCheckpoint, 'Чаща!'],
       [this.seventhCheckpoint, 'Шахты!'],
       [this.eighthCheckpoint, 'Гроты!'],
@@ -1075,10 +1187,12 @@ export class LabubuGameEngine {
           this.player.lastCheckpointY = cp.y - this.player.h - 4;
           this.player.score += 250;
           this.audio.playCheckpoint();
+          const isStormCp = label === 'Шторм!' || label === 'Гроза!';
+          const isCandyCp = label === 'Конфетки!' || label === 'Пик!';
           const isForestCp = label === 'Лес!' || label === 'Руины!' || label === 'Чаща!';
           const isMineCp = label === 'Шахты!' || label === 'Гроты!' || label === 'Копи!';
-          const burstColor = isMineCp ? '#67e8f9' : isForestCp ? '#6ee7b7' : '#fde047';
-          const textColor = isMineCp ? '#cffafe' : isForestCp ? '#a7f3d0' : '#fef08a';
+          const burstColor = isStormCp ? '#22d3ee' : isCandyCp ? '#f9a8d4' : isMineCp ? '#67e8f9' : isForestCp ? '#6ee7b7' : '#fde047';
+          const textColor = isStormCp ? '#f5d0fe' : isCandyCp ? '#fbcfe8' : isMineCp ? '#cffafe' : isForestCp ? '#a7f3d0' : '#fef08a';
           this.spawnBurst(cp.x, cp.y - 60, 14, burstColor, 165, 'star');
           this.spawnFloatingText(cp.x, cp.y - 96, label, textColor);
           this.emitHud(true);
@@ -1540,12 +1654,16 @@ export class LabubuGameEngine {
   }
 
   private syncMusicMode(): void {
-    const biome = getBiomeBlendAtX(this.player.x);
+    const biome = this.getBiomeAtX(this.player.x);
     const inCastle = biome.dungeon >= 0.5;
     const inForest = biome.forest >= 0.5;
     const inMines = biome.mines >= 0.5;
+    const inCandy = biome.candy >= 0.5;
+    const inCandyStorm = biome.candyStorm >= 0.5;
     const bossActive = Boolean(this.getActiveBoss());
-    this.audio.setMusicMode(selectMusicMode(this.phase, inCastle, bossActive, inForest, inMines));
+    this.audio.setMusicMode(
+      selectMusicMode(this.phase, inCastle, bossActive, inForest, inMines, inCandy, inCandyStorm)
+    );
   }
 
   private updateParticles(dt: number): void {
@@ -1575,7 +1693,7 @@ export class LabubuGameEngine {
   private buildHudSnapshot(): HudSnapshot {
     const dashCd = PHYSICS.dashCooldown * (this.player.upgrades.dash_charm > 0 ? 0.7 : 1);
     const dashCharge = Math.max(0, Math.min(1, 1 - this.player.dashCooldown / dashCd));
-    const biome = getBiomeBlendAtX(this.player.x);
+    const biome = this.getBiomeAtX(this.player.x);
     const inCastle = biome.dungeon >= 0.5;
     const activeBoss = this.getActiveBoss();
     const bossActive = Boolean(activeBoss);
@@ -1629,14 +1747,24 @@ export class LabubuGameEngine {
     const w = this.viewW;
     const h = this.viewH;
 
+    const isCandy = this.map.biomeMode === 'candy';
     const dayNight = getDayNightState(this.phase === 'title' ? 0 : this.runElapsed);
-    const biome = getBiomeBlendAtX(this.phase === 'title' ? 0 : this.camX + (this.viewW / this.worldScale) * 0.4);
+    const biome = this.getBiomeAtX(
+      this.phase === 'title' ? 0 : this.camX + (this.viewW / this.worldScale) * 0.4
+    );
 
     // 1. Sky & parallax hills with smooth regional biome landmarks (screen-space)
-    drawSkyAndParallax(ctx, w, h, this.camX, this.worldTime, this.map, dayNight, biome);
+    if (isCandy) {
+      drawCandySkyAndParallax(ctx, w, h, this.camX, this.worldTime);
+      if (biome.candyStorm > 0.01) {
+        drawCandyStormSkyAndParallax(ctx, w, h, this.camX, this.worldTime, biome.candyStorm);
+      }
+    } else {
+      drawSkyAndParallax(ctx, w, h, this.camX, this.worldTime, this.map, dayNight, biome);
+    }
 
-    // Subtle sunlit pollen motes by day / glowing fireflies by night (fade out inside castle)
-    if (biome.dungeon < 0.95) {
+    // Subtle sunlit pollen motes by day / glowing fireflies by night (fade out inside castle / candy sky)
+    if (!isCandy && biome.dungeon < 0.95) {
       ctx.save();
       ctx.globalAlpha = 1 - biome.dungeon;
       const isNight = dayNight.nightFactor > 0.4;
@@ -1745,11 +1873,15 @@ export class LabubuGameEngine {
       this.ninthCheckpoint,
     ]) {
       if (cp && cp.x >= visLeft && cp.x <= visRight) {
-        drawCheckpoint(ctx, cp, this.worldTime);
+        if (isCandy && cp.x >= 11700) drawCandyStormCheckpoint(ctx, cp, this.worldTime);
+        else if (isCandy) drawCandyCheckpoint(ctx, cp, this.worldTime);
+        else drawCheckpoint(ctx, cp, this.worldTime);
       }
     }
     if (this.map.goal.x >= visLeft && this.map.goal.x <= visRight) {
-      drawGoalFlag(ctx, this.map.goal, this.worldTime);
+      if (isCandy && this.map.goal.x >= 11700) drawCandyStormGoalFlag(ctx, this.map.goal, this.worldTime);
+      else if (isCandy) drawCandyGoalFlag(ctx, this.map.goal, this.worldTime);
+      else drawGoalFlag(ctx, this.map.goal, this.worldTime);
     }
 
     // Biome-transition merchant stalls (friendly NPC upgrades)
@@ -1846,13 +1978,15 @@ export class LabubuGameEngine {
     // Magical fluttering forest butterflies (strictly culled to visible screen & Mystic Forest range!)
     drawForestButterfliesWorld(ctx, 17280, 31480, 560, this.worldTime, visLeft, visRight);
 
-    // Soft warm glow behind Labubu during night, inside dark castle, twilight forest, or deep mines
-    const glowStrength = Math.max(
-      dayNight.nightFactor,
-      biome.dungeon * 0.9,
-      biome.forest * 0.72,
-      biome.mines * 0.88
-    );
+    // Soft warm glow behind Labubu during night, inside dark castle, twilight forest, deep mines, or candy storm
+    const glowStrength = isCandy
+      ? biome.candyStorm * 0.85
+      : Math.max(
+          dayNight.nightFactor,
+          biome.dungeon * 0.9,
+          biome.forest * 0.72,
+          biome.mines * 0.88
+        );
     if (glowStrength > 0.25) {
       const gx = this.player.x + this.player.w / 2;
       const gy = this.player.y + this.player.h * 0.45;
@@ -1950,8 +2084,9 @@ export class LabubuGameEngine {
     ctx.restore();
 
     // Subtle atmospheric twilight/night tint over the outdoor daytime world only
-    const tintFactor =
-      dayNight.nightFactor * (1 - biome.dungeon) * (1 - biome.forest) * (1 - biome.mines);
+    const tintFactor = isCandy
+      ? 0
+      : dayNight.nightFactor * (1 - biome.dungeon) * (1 - biome.forest) * (1 - biome.mines);
     if (tintFactor > 0.05) {
       ctx.fillStyle = `rgba(12, 24, 52, ${tintFactor * 0.24})`;
       ctx.fillRect(0, 0, w, h);

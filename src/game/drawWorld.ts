@@ -1,5 +1,11 @@
 import type { BiomeBlend } from './biomes';
 import type { DayNightState } from './dayNight';
+import {
+  drawCandyDecor,
+  drawCandyEnemy,
+  drawCandyMovingPlatform,
+  drawCandyStormMovingPlatform,
+} from './drawCandy';
 import { drawForestDecor, drawForestEnemy } from './drawForest';
 import { drawMinesDecor, drawMinesEnemy } from './drawMines';
 import { getTextures } from './textures';
@@ -1117,6 +1123,10 @@ export function drawDecor(
       ctx.restore();
       continue;
     }
+    if (drawCandyDecor(ctx, d, time)) {
+      ctx.restore();
+      continue;
+    }
 
     if (d.kind === 'tree') {
       // Soft ground contact shadow beneath tree
@@ -1388,187 +1398,408 @@ export function drawBlock(
   if (b.kind === 'ground') {
     const isForest = b.style === 'forest';
     const isMines = b.style === 'mines';
-    // Textured soil body with geological strata, pebbles & organic grain
-    ctx.fillStyle = isMines
-      ? (tex.dirtMines ?? '#241838')
-      : isForest
-        ? (tex.dirtForest ?? '#3f2e2b')
-        : (tex.dirtMeadow ?? map.theme.dirtMain);
-    ctx.fillRect(0, 14, b.w, b.h - 14);
+    const isCandy = b.style === 'candy';
+    const isStorm = b.style === 'candy_storm';
 
-    // Subtle deep-earth vertical AO gradient for weight and depth
-    const depthShade = ctx.createLinearGradient(0, 16, 0, Math.min(b.h, 190));
-    depthShade.addColorStop(0, isMines ? 'rgba(10, 4, 22, 0.56)' : 'rgba(18, 10, 6, 0.42)');
-    depthShade.addColorStop(0.16, 'rgba(18, 10, 6, 0.08)');
-    depthShade.addColorStop(0.7, 'rgba(18, 10, 6, 0.06)');
-    depthShade.addColorStop(1, isMines ? 'rgba(8, 3, 18, 0.64)' : 'rgba(18, 10, 6, 0.48)');
-    ctx.fillStyle = depthShade;
-    ctx.fillRect(0, 14, b.w, b.h - 14);
+    if (isStorm) {
+      // Dark licorice-plum sponge body with neon magenta/cyan icing drips
+      const bodyGrad = ctx.createLinearGradient(0, 14, 0, Math.min(b.h, 190));
+      bodyGrad.addColorStop(0, '#3b155e');
+      bodyGrad.addColorStop(0.32, '#240c3d');
+      bodyGrad.addColorStop(0.72, '#160728');
+      bodyGrad.addColorStop(1, '#0b0317');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(0, 14, b.w, b.h - 14);
 
-    // Tiny hanging roots / glittering ore seams beneath turf edge
-    if (isMines) {
-      ctx.strokeStyle = 'rgba(103, 232, 249, 0.28)';
-      ctx.lineWidth = 1.6;
-      for (let rx = 38; rx < b.w - 28; rx += 86) {
-        const rl = 10 + ((rx * 13) % 18);
-        ctx.beginPath();
-        ctx.moveTo(rx, 24);
-        ctx.lineTo(rx + 6, 24 + rl * 0.5);
-        ctx.lineTo(rx - 4, 24 + rl);
-        ctx.stroke();
-      }
-    } else {
-      ctx.strokeStyle = isForest ? 'rgba(110, 231, 183, 0.22)' : 'rgba(66, 38, 18, 0.36)';
-      ctx.lineWidth = 1.6;
-      for (let rx = 28; rx < b.w - 20; rx += 64) {
-        const rl = 10 + ((rx * 7) % 14);
-        ctx.beginPath();
-        ctx.moveTo(rx, 20);
-        ctx.quadraticCurveTo(rx + 4, 20 + rl * 0.5, rx - 2, 20 + rl);
-        ctx.stroke();
-      }
-    }
+      ctx.fillStyle = 'rgba(192, 38, 211, 0.22)';
+      ctx.fillRect(0, 48, b.w, 10);
+      ctx.fillRect(0, 96, b.w, 8);
 
-    // Dark turf / basalt lip edge band
-    ctx.fillStyle = isMines ? '#1a102e' : isForest ? '#0f4c3a' : map.theme.grassEdge;
-    ctx.fillRect(0, 12, b.w, 13);
+      // Electric-violet frosting cap
+      const capGrad = ctx.createLinearGradient(0, 0, 0, 22);
+      capGrad.addColorStop(0, '#e879f9');
+      capGrad.addColorStop(0.45, '#9333ea');
+      capGrad.addColorStop(1, '#4c1d95');
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      ctx.roundRect(-2, 0, b.w + 4, 20, [10, 10, 5, 5]);
+      ctx.fill();
 
-    // Lush grass / emerald forest moss / dark-violet crystalline basalt cap gradient
-    const capGrad = ctx.createLinearGradient(0, 0, 0, 20);
-    if (isMines) {
-      capGrad.addColorStop(0, '#7c3aed');
-      capGrad.addColorStop(0.42, '#4c1d95');
-      capGrad.addColorStop(1, '#261442');
-    } else if (isForest) {
-      capGrad.addColorStop(0, '#34d399');
-      capGrad.addColorStop(0.55, '#198763');
-      capGrad.addColorStop(1, '#0f5e46');
-    } else {
-      capGrad.addColorStop(0, '#85e04f');
-      capGrad.addColorStop(0.55, map.theme.grassTop);
-      capGrad.addColorStop(1, '#3f8f28');
-    }
-    ctx.fillStyle = capGrad;
-    ctx.beginPath();
-    ctx.roundRect(-2, 0, b.w + 4, 18, [8, 8, 4, 4]);
-    ctx.fill();
-
-    // Scalloped hanging grass / moss / jagged rock fringe
-    if (isMines) {
+      // Stormy dripping icing
       for (let gx = 14; gx < b.w - 10; gx += 28) {
-        const h = 6 + ((gx * 7) % 8);
-        ctx.fillStyle = '#241440';
+        const drip = 8 + ((gx * 7) % 11);
+        ctx.fillStyle = gx % 56 === 14 ? '#a21caf' : '#6b21a8';
         ctx.beginPath();
-        ctx.moveTo(gx - 10, 16);
-        ctx.lineTo(gx, 16 + h);
-        ctx.lineTo(gx + 10, 16);
-        ctx.closePath();
+        ctx.arc(gx, 16, 10.5, 0, Math.PI);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(gx - 5, 14, 10, drip + 6, 5);
         ctx.fill();
       }
-      // Subtle twinkling cyan diamond glints along rock surface
-      ctx.fillStyle = 'rgba(165, 243, 252, 0.56)';
-      for (let bx = 42; bx < b.w - 24; bx += 112) {
+
+      // Crisp cyan top edge highlight for unmistakable landing readability
+      ctx.fillStyle = 'rgba(103, 232, 249, 0.85)';
+      ctx.fillRect(6, 2.5, b.w - 12, 4);
+
+      // Glowing neon storm sprinkles
+      const stormSprinkles = ['#22d3ee', '#f472b6', '#fde047', '#38bdf8'];
+      for (let sx = 24; sx < b.w - 18; sx += 34) {
+        ctx.save();
+        ctx.translate(sx, 8 + ((sx * 5) % 6));
+        ctx.rotate((((sx * 13) % 11) - 5) * 0.18);
+        ctx.fillStyle = stormSprinkles[(sx / 34 | 0) % stormSprinkles.length];
         ctx.beginPath();
-        ctx.moveTo(bx, 2);
-        ctx.lineTo(bx + 4, 5);
-        ctx.lineTo(bx, 8);
-        ctx.lineTo(bx - 4, 5);
-        ctx.closePath();
+        ctx.roundRect(-4.5, -1.8, 9, 3.6, 1.8);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, b.h);
+      ctx.lineTo(0, 8);
+      ctx.quadraticCurveTo(0, 0, 8, 0);
+      ctx.lineTo(b.w - 8, 0);
+      ctx.quadraticCurveTo(b.w, 0, b.w, 8);
+      ctx.lineTo(b.w, b.h);
+      ctx.stroke();
+    } else if (isCandy) {
+      // Vanilla-strawberry sponge cake body with pastel gradient & sprinkles
+      const bodyGrad = ctx.createLinearGradient(0, 14, 0, Math.min(b.h, 190));
+      bodyGrad.addColorStop(0, '#ffd6e7');
+      bodyGrad.addColorStop(0.28, '#ffbfd9');
+      bodyGrad.addColorStop(0.68, '#f9a8d4');
+      bodyGrad.addColorStop(1, '#e879a8');
+      ctx.fillStyle = bodyGrad;
+      ctx.fillRect(0, 14, b.w, b.h - 14);
+
+      // Soft cream wafer layers inside sponge
+      ctx.fillStyle = 'rgba(255, 250, 245, 0.55)';
+      ctx.fillRect(0, 48, b.w, 12);
+      ctx.fillRect(0, 96, b.w, 10);
+
+      // Subtle vertical pastel stripes
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      for (let sx = 0; sx < b.w; sx += 56) {
+        ctx.fillRect(sx, 18, 22, b.h - 18);
+      }
+
+      // Whipped strawberry cream cap
+      const capGrad = ctx.createLinearGradient(0, 0, 0, 22);
+      capGrad.addColorStop(0, '#fff7fb');
+      capGrad.addColorStop(0.55, '#ffe4f0');
+      capGrad.addColorStop(1, '#f9a8d4');
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      ctx.roundRect(-2, 0, b.w + 4, 20, [10, 10, 5, 5]);
+      ctx.fill();
+
+      // Scalloped icing drips along top lip
+      for (let gx = 14; gx < b.w - 10; gx += 28) {
+        const drip = 7 + ((gx * 7) % 10);
+        ctx.fillStyle = 'rgba(219, 39, 119, 0.16)';
+        ctx.beginPath();
+        ctx.arc(gx, 20 + drip * 0.25, 11, 0, Math.PI);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff5fa';
+        ctx.beginPath();
+        ctx.arc(gx, 16, 10.5, 0, Math.PI);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(gx - 5, 14, 10, drip + 6, 5);
         ctx.fill();
       }
+
+      // Glossy top highlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fillRect(6, 3, b.w - 12, 4);
+
+      // Rainbow sugar sprinkles dotted across icing
+      const sprinkleColors = ['#f43f5e', '#38bdf8', '#facc15', '#34d399', '#a855f7'];
+      for (let sx = 24; sx < b.w - 18; sx += 34) {
+        ctx.save();
+        ctx.translate(sx, 8 + ((sx * 5) % 6));
+        ctx.rotate((((sx * 13) % 11) - 5) * 0.18);
+        ctx.fillStyle = sprinkleColors[(sx / 34 | 0) % sprinkleColors.length];
+        ctx.beginPath();
+        ctx.roundRect(-4.5, -1.8, 9, 3.6, 1.8);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Berry-chocolate outline
+      ctx.strokeStyle = '#6b2147';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, b.h);
+      ctx.lineTo(0, 8);
+      ctx.quadraticCurveTo(0, 0, 8, 0);
+      ctx.lineTo(b.w - 8, 0);
+      ctx.quadraticCurveTo(b.w, 0, b.w, 8);
+      ctx.lineTo(b.w, b.h);
+      ctx.stroke();
     } else {
-      for (let gx = 10; gx < b.w - 8; gx += 22) {
-        const h = 8 + ((gx * 5) % 9);
-        ctx.fillStyle = isForest ? 'rgba(6, 40, 32, 0.35)' : 'rgba(28, 60, 16, 0.28)';
-        ctx.beginPath();
-        ctx.arc(gx, 18, h * 0.68, 0, Math.PI);
-        ctx.fill();
+      // Textured soil body with geological strata, pebbles & organic grain
+      ctx.fillStyle = isMines
+        ? (tex.dirtMines ?? '#241838')
+        : isForest
+          ? (tex.dirtForest ?? '#3f2e2b')
+          : (tex.dirtMeadow ?? map.theme.dirtMain);
+      ctx.fillRect(0, 14, b.w, b.h - 14);
 
-        ctx.fillStyle = isForest ? '#198763' : map.theme.grassTop;
-        ctx.beginPath();
-        ctx.arc(gx, 15.5, h * 0.62, 0, Math.PI);
-        ctx.fill();
+      // Subtle deep-earth vertical AO gradient for weight and depth
+      const depthShade = ctx.createLinearGradient(0, 16, 0, Math.min(b.h, 190));
+      depthShade.addColorStop(0, isMines ? 'rgba(10, 4, 22, 0.56)' : 'rgba(18, 10, 6, 0.42)');
+      depthShade.addColorStop(0.16, 'rgba(18, 10, 6, 0.08)');
+      depthShade.addColorStop(0.7, 'rgba(18, 10, 6, 0.06)');
+      depthShade.addColorStop(1, isMines ? 'rgba(8, 3, 18, 0.64)' : 'rgba(18, 10, 6, 0.48)');
+      ctx.fillStyle = depthShade;
+      ctx.fillRect(0, 14, b.w, b.h - 14);
+
+      // Tiny hanging roots / glittering ore seams beneath turf edge
+      if (isMines) {
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.28)';
+        ctx.lineWidth = 1.6;
+        for (let rx = 38; rx < b.w - 28; rx += 86) {
+          const rl = 10 + ((rx * 13) % 18);
+          ctx.beginPath();
+          ctx.moveTo(rx, 24);
+          ctx.lineTo(rx + 6, 24 + rl * 0.5);
+          ctx.lineTo(rx - 4, 24 + rl);
+          ctx.stroke();
+        }
+      } else {
+        ctx.strokeStyle = isForest ? 'rgba(110, 231, 183, 0.22)' : 'rgba(66, 38, 18, 0.36)';
+        ctx.lineWidth = 1.6;
+        for (let rx = 28; rx < b.w - 20; rx += 64) {
+          const rl = 10 + ((rx * 7) % 14);
+          ctx.beginPath();
+          ctx.moveTo(rx, 20);
+          ctx.quadraticCurveTo(rx + 4, 20 + rl * 0.5, rx - 2, 20 + rl);
+          ctx.stroke();
+        }
       }
-    }
 
-    // Soft mossy speckle overlay on forest turf
-    if (isForest && tex.mossSurface) {
-      ctx.fillStyle = tex.mossSurface;
-      ctx.fillRect(2, 0, b.w - 4, 16);
-    }
+      // Dark turf / basalt lip edge band
+      ctx.fillStyle = isMines ? '#1a102e' : isForest ? '#0f4c3a' : map.theme.grassEdge;
+      ctx.fillRect(0, 12, b.w, 13);
 
-    // Top bright rim highlight
-    ctx.fillStyle = isMines
-      ? 'rgba(196, 181, 253, 0.45)'
-      : isForest
-        ? 'rgba(167, 243, 208, 0.5)'
-        : 'rgba(232, 255, 168, 0.65)';
-    ctx.fillRect(4, 2, b.w - 8, 3.8);
-
-    // Subtle swaying grass blades along top edge (skipped for rocky mines)
-    if (!isMines) {
-      ctx.strokeStyle = isForest ? '#6ee7b7' : '#53a62e';
-      ctx.lineWidth = 2;
-      ctx.lineCap = 'round';
-      const sway = Math.sin(time * 2.4 + b.x * 0.02) * 2.2;
-      for (let bx = 24; bx < b.w - 18; bx += 52) {
-        ctx.beginPath();
-        ctx.moveTo(bx, 1);
-        ctx.quadraticCurveTo(bx + sway * 0.5, -5, bx + sway, -9);
-        ctx.moveTo(bx + 6, 1);
-        ctx.quadraticCurveTo(bx + 6 + sway * 0.5, -4, bx + 8 + sway, -7);
-        ctx.stroke();
+      // Lush grass / emerald forest moss / dark-violet crystalline basalt cap gradient
+      const capGrad = ctx.createLinearGradient(0, 0, 0, 20);
+      if (isMines) {
+        capGrad.addColorStop(0, '#7c3aed');
+        capGrad.addColorStop(0.42, '#4c1d95');
+        capGrad.addColorStop(1, '#261442');
+      } else if (isForest) {
+        capGrad.addColorStop(0, '#34d399');
+        capGrad.addColorStop(0.55, '#198763');
+        capGrad.addColorStop(1, '#0f5e46');
+      } else {
+        capGrad.addColorStop(0, '#85e04f');
+        capGrad.addColorStop(0.55, map.theme.grassTop);
+        capGrad.addColorStop(1, '#3f8f28');
       }
-    }
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      ctx.roundRect(-2, 0, b.w + 4, 18, [8, 8, 4, 4]);
+      ctx.fill();
 
-    // Side & top outline
-    ctx.strokeStyle = isMines ? '#0d061a' : isForest ? '#0b1e1a' : '#3d2a21';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(0, b.h);
-    ctx.lineTo(0, 6);
-    ctx.quadraticCurveTo(0, 0, 6, 0);
-    ctx.lineTo(b.w - 6, 0);
-    ctx.quadraticCurveTo(b.w, 0, b.w, 6);
-    ctx.lineTo(b.w, b.h);
-    ctx.stroke();
+      // Scalloped hanging grass / moss / jagged rock fringe
+      if (isMines) {
+        for (let gx = 14; gx < b.w - 10; gx += 28) {
+          const h = 6 + ((gx * 7) % 8);
+          ctx.fillStyle = '#241440';
+          ctx.beginPath();
+          ctx.moveTo(gx - 10, 16);
+          ctx.lineTo(gx, 16 + h);
+          ctx.lineTo(gx + 10, 16);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Subtle twinkling cyan diamond glints along rock surface
+        ctx.fillStyle = 'rgba(165, 243, 252, 0.56)';
+        for (let bx = 42; bx < b.w - 24; bx += 112) {
+          ctx.beginPath();
+          ctx.moveTo(bx, 2);
+          ctx.lineTo(bx + 4, 5);
+          ctx.lineTo(bx, 8);
+          ctx.lineTo(bx - 4, 5);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        for (let gx = 10; gx < b.w - 8; gx += 22) {
+          const h = 8 + ((gx * 5) % 9);
+          ctx.fillStyle = isForest ? 'rgba(6, 40, 32, 0.35)' : 'rgba(28, 60, 16, 0.28)';
+          ctx.beginPath();
+          ctx.arc(gx, 18, h * 0.68, 0, Math.PI);
+          ctx.fill();
+
+          ctx.fillStyle = isForest ? '#198763' : map.theme.grassTop;
+          ctx.beginPath();
+          ctx.arc(gx, 15.5, h * 0.62, 0, Math.PI);
+          ctx.fill();
+        }
+      }
+
+      // Soft mossy speckle overlay on forest turf
+      if (isForest && tex.mossSurface) {
+        ctx.fillStyle = tex.mossSurface;
+        ctx.fillRect(2, 0, b.w - 4, 16);
+      }
+
+      // Top bright rim highlight
+      ctx.fillStyle = isMines
+        ? 'rgba(196, 181, 253, 0.45)'
+        : isForest
+          ? 'rgba(167, 243, 208, 0.5)'
+          : 'rgba(232, 255, 168, 0.65)';
+      ctx.fillRect(4, 2, b.w - 8, 3.8);
+
+      // Subtle swaying grass blades along top edge (skipped for rocky mines)
+      if (!isMines) {
+        ctx.strokeStyle = isForest ? '#6ee7b7' : '#53a62e';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        const sway = Math.sin(time * 2.4 + b.x * 0.02) * 2.2;
+        for (let bx = 24; bx < b.w - 18; bx += 52) {
+          ctx.beginPath();
+          ctx.moveTo(bx, 1);
+          ctx.quadraticCurveTo(bx + sway * 0.5, -5, bx + sway, -9);
+          ctx.moveTo(bx + 6, 1);
+          ctx.quadraticCurveTo(bx + 6 + sway * 0.5, -4, bx + 8 + sway, -7);
+          ctx.stroke();
+        }
+      }
+
+      // Side & top outline
+      ctx.strokeStyle = isMines ? '#0d061a' : isForest ? '#0b1e1a' : '#3d2a21';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, b.h);
+      ctx.lineTo(0, 6);
+      ctx.quadraticCurveTo(0, 0, 6, 0);
+      ctx.lineTo(b.w - 6, 0);
+      ctx.quadraticCurveTo(b.w, 0, b.w, 6);
+      ctx.lineTo(b.w, b.h);
+      ctx.stroke();
+    }
   } else if (b.kind === 'brick') {
+    const isCandy = b.style === 'candy';
+    const isStorm = b.style === 'candy_storm';
     // Soft drop shadow beneath floating brick
-    ctx.fillStyle = 'rgba(20, 14, 10, 0.18)';
+    ctx.fillStyle = isStorm ? 'rgba(6, 3, 18, 0.42)' : isCandy ? 'rgba(131, 24, 67, 0.18)' : 'rgba(20, 14, 10, 0.18)';
     ctx.beginPath();
-    ctx.roundRect(2, 5, b.w, b.h, 7);
+    ctx.roundRect(2, 5, b.w, b.h, isCandy || isStorm ? 9 : 7);
     ctx.fill();
 
-    // Real terracotta running-bond brick texture
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(0, 0, b.w, b.h, 6);
-    ctx.clip();
-    ctx.fillStyle = tex.brickTerracotta ?? '#c86c43';
-    ctx.fillRect(0, 0, b.w, b.h);
+    if (isStorm) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 8);
+      ctx.clip();
+      const wGrad = ctx.createLinearGradient(0, 0, 0, b.h);
+      wGrad.addColorStop(0, '#7e22ce');
+      wGrad.addColorStop(0.32, '#4c1d95');
+      wGrad.addColorStop(0.32, '#1e1b4b');
+      wGrad.addColorStop(0.55, '#311042');
+      wGrad.addColorStop(0.55, '#6b21a8');
+      wGrad.addColorStop(1, '#2e1065');
+      ctx.fillStyle = wGrad;
+      ctx.fillRect(0, 0, b.w, b.h);
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.32)';
+      ctx.lineWidth = 1.6;
+      for (let rx = -b.h; rx < b.w + b.h; rx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(rx, 0);
+        ctx.lineTo(rx + b.h, b.h);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(103, 232, 249, 0.48)';
+      ctx.fillRect(0, 0, b.w, 5);
+      ctx.restore();
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 8);
+      ctx.stroke();
+    } else if (isCandy) {
+      // Frosted strawberry wafer brick
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 8);
+      ctx.clip();
+      const wGrad = ctx.createLinearGradient(0, 0, 0, b.h);
+      wGrad.addColorStop(0, '#fbcfe8');
+      wGrad.addColorStop(0.32, '#f9a8d4');
+      wGrad.addColorStop(0.32, '#fff5f7');
+      wGrad.addColorStop(0.55, '#ffe4e6');
+      wGrad.addColorStop(0.55, '#f472b6');
+      wGrad.addColorStop(1, '#ec4899');
+      ctx.fillStyle = wGrad;
+      ctx.fillRect(0, 0, b.w, b.h);
 
-    // Top sunlit bevel & lower shadow lip
-    ctx.fillStyle = 'rgba(255, 232, 198, 0.34)';
-    ctx.fillRect(0, 0, b.w, 5);
-    ctx.fillStyle = 'rgba(54, 20, 10, 0.3)';
-    ctx.fillRect(0, b.h - 5, b.w, 5);
-    ctx.restore();
+      // Subtle crisscross wafer ridges
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+      ctx.lineWidth = 1.6;
+      for (let rx = -b.h; rx < b.w + b.h; rx += 16) {
+        ctx.beginPath();
+        ctx.moveTo(rx, 0);
+        ctx.lineTo(rx + b.h, b.h);
+        ctx.stroke();
+      }
+      // Cream top sheen
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillRect(0, 0, b.w, 6);
+      ctx.restore();
 
-    ctx.strokeStyle = '#3d2a21';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(0, 0, b.w, b.h, 6);
-    ctx.stroke();
+      ctx.strokeStyle = '#6b2147';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 8);
+      ctx.stroke();
+    } else {
+      // Real terracotta running-bond brick texture
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 6);
+      ctx.clip();
+      ctx.fillStyle = tex.brickTerracotta ?? '#c86c43';
+      ctx.fillRect(0, 0, b.w, b.h);
+
+      // Top sunlit bevel & lower shadow lip
+      ctx.fillStyle = 'rgba(255, 232, 198, 0.34)';
+      ctx.fillRect(0, 0, b.w, 5);
+      ctx.fillStyle = 'rgba(54, 20, 10, 0.3)';
+      ctx.fillRect(0, b.h - 5, b.w, 5);
+      ctx.restore();
+
+      ctx.strokeStyle = '#3d2a21';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 6);
+      ctx.stroke();
+    }
   } else if (b.kind === 'crate') {
     const used = Boolean(b.used);
     const isCastle = b.style === 'castle';
     const isForest = b.style === 'forest';
     const isMines = b.style === 'mines';
+    const isCandy = b.style === 'candy';
+    const isStorm = b.style === 'candy_storm';
 
     // Subtle soft glow halo on active mystery crates
     if (!used) {
       const aura = ctx.createRadialGradient(b.w / 2, b.h / 2, 10, b.w / 2, b.h / 2, b.w * 0.92);
-      if (isMines) {
+      if (isStorm) {
+        aura.addColorStop(0, 'rgba(34, 211, 238, 0.48)');
+        aura.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      } else if (isCandy) {
+        aura.addColorStop(0, 'rgba(244, 114, 182, 0.42)');
+        aura.addColorStop(1, 'rgba(244, 114, 182, 0)');
+      } else if (isMines) {
         aura.addColorStop(0, 'rgba(103, 232, 249, 0.36)');
         aura.addColorStop(1, 'rgba(103, 232, 249, 0)');
       } else if (isForest) {
@@ -1585,8 +1816,16 @@ export function drawBlock(
     // Metallic / enameled gradient face
     const cGrad = ctx.createLinearGradient(0, 0, b.w, b.h);
     if (used) {
-      cGrad.addColorStop(0, isMines ? '#3b2b54' : isCastle ? '#554a61' : isForest ? '#3d6159' : '#ad9781');
-      cGrad.addColorStop(1, isMines ? '#211730' : isCastle ? '#393042' : isForest ? '#263d38' : '#7b6857');
+      cGrad.addColorStop(0, isStorm ? '#312e81' : isCandy ? '#e9d5df' : isMines ? '#3b2b54' : isCastle ? '#554a61' : isForest ? '#3d6159' : '#ad9781');
+      cGrad.addColorStop(1, isStorm ? '#1e1b4b' : isCandy ? '#c7a4b5' : isMines ? '#211730' : isCastle ? '#393042' : isForest ? '#263d38' : '#7b6857');
+    } else if (isStorm) {
+      cGrad.addColorStop(0, '#c026d3');
+      cGrad.addColorStop(0.5, '#6d28d9');
+      cGrad.addColorStop(1, '#1e1b4b');
+    } else if (isCandy) {
+      cGrad.addColorStop(0, '#fbcfe8');
+      cGrad.addColorStop(0.5, '#f472b6');
+      cGrad.addColorStop(1, '#db2777');
     } else if (isMines) {
       cGrad.addColorStop(0, '#c084fc');
       cGrad.addColorStop(0.55, '#7c3aed');
@@ -1609,6 +1848,13 @@ export function drawBlock(
     ctx.roundRect(0, 0, b.w, b.h, 8);
     ctx.fill();
 
+    // Candy gift-box ribbon cross
+    if ((isCandy || isStorm) && !used) {
+      ctx.fillStyle = isStorm ? 'rgba(34, 211, 238, 0.92)' : 'rgba(254, 240, 138, 0.9)';
+      ctx.fillRect(b.w / 2 - 4.5, 2, 9, b.h - 4);
+      ctx.fillRect(2, b.h / 2 - 4.5, b.w - 4, 9);
+    }
+
     // Diagonal metallic specular sheen on active crate
     if (!used) {
       ctx.save();
@@ -1628,8 +1874,8 @@ export function drawBlock(
 
     // Inner recessed bevel frame
     ctx.strokeStyle = used
-      ? (isMines ? '#160e24' : isCastle ? '#251d2e' : isForest ? '#192d29' : '#5e4d3e')
-      : isMines ? '#2e1065' : isCastle ? '#6b3704' : isForest ? '#064e3b' : '#9a5e08';
+      ? (isCandy ? '#8d6478' : isMines ? '#160e24' : isCastle ? '#251d2e' : isForest ? '#192d29' : '#5e4d3e')
+      : isCandy ? '#9d174d' : isMines ? '#2e1065' : isCastle ? '#6b3704' : isForest ? '#064e3b' : '#9a5e08';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(5, 5, b.w - 10, b.h - 10, 5);
@@ -1642,7 +1888,7 @@ export function drawBlock(
       [9, b.h - 9],
       [b.w - 9, b.h - 9],
     ]) {
-      ctx.fillStyle = used ? '#2a2233' : isMines ? '#1e1b4b' : isForest ? '#022c22' : '#6c3f06';
+      ctx.fillStyle = used ? '#5b4855' : isCandy ? '#831843' : isMines ? '#1e1b4b' : isForest ? '#022c22' : '#6c3f06';
       ctx.beginPath();
       ctx.arc(rx, ry, 2.6, 0, Math.PI * 2);
       ctx.fill();
@@ -1660,7 +1906,7 @@ export function drawBlock(
       ctx.font = '800 28px Rubik, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.strokeStyle = isMines ? '#1e1b4b' : isForest ? '#064e3b' : '#5c3405';
+      ctx.strokeStyle = isCandy ? '#6b2147' : isMines ? '#1e1b4b' : isForest ? '#064e3b' : '#5c3405';
       ctx.lineWidth = 4;
       ctx.strokeText('?', 0, 1.5);
       ctx.fillStyle = isMines ? '#a5f3fc' : '#fffdf2';
@@ -1668,7 +1914,7 @@ export function drawBlock(
       ctx.restore();
     }
 
-    ctx.strokeStyle = isMines ? '#0d061a' : isCastle ? '#120b1a' : isForest ? '#0f2421' : '#3d2a21';
+    ctx.strokeStyle = isCandy ? '#6b2147' : isMines ? '#0d061a' : isCastle ? '#120b1a' : isForest ? '#0f2421' : '#3d2a21';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.roundRect(0, 0, b.w, b.h, 8);
@@ -1677,136 +1923,308 @@ export function drawBlock(
     const isCastle = b.style === 'castle';
     const isForest = b.style === 'forest';
     const isMines = b.style === 'mines';
+    const isCandy = b.style === 'candy';
+    const isStorm = b.style === 'candy_storm';
 
-    // Subtle floating shadow under one-way stone ledges
-    if (b.oneWay) {
-      ctx.fillStyle = isMines || isCastle ? 'rgba(0, 0, 0, 0.32)' : 'rgba(12, 24, 22, 0.22)';
+    if (isStorm) {
+      // Dark thunder-marshmallow slab with electric cyan rim & violet drips
+      ctx.fillStyle = 'rgba(6, 3, 18, 0.42)';
       ctx.beginPath();
-      ctx.roundRect(2, 5, b.w, b.h, 6);
+      ctx.roundRect(2, 7, b.w, b.h, 12);
       ctx.fill();
-    }
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(0, 0, b.w, b.h, 6);
-    ctx.clip();
-
-    // Seamless chiseled stone masonry pattern
-    ctx.fillStyle = isMines
-      ? (tex.stoneMines ?? '#2d1e47')
-      : isCastle
-        ? (tex.stoneCastle ?? '#3b314a')
-        : isForest
-          ? (tex.stoneForest ?? '#35544e')
-          : (tex.stoneMeadow ?? '#9aa3ad');
-    ctx.fillRect(0, 0, b.w, b.h);
-
-    // Subtle vertical shading across block body
-    const vShade = ctx.createLinearGradient(0, 0, 0, Math.min(b.h, 140));
-    vShade.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
-    vShade.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
-    ctx.fillStyle = vShade;
-    ctx.fillRect(0, 0, b.w, b.h);
-
-    // Top readable rim / emerald moss strip / glowing amethyst edge
-    if (isMines) {
-      const mGrad = ctx.createLinearGradient(0, 0, 0, 8);
-      mGrad.addColorStop(0, '#c4b5fd');
-      mGrad.addColorStop(1, '#6d28d9');
+      const mGrad = ctx.createLinearGradient(0, 0, 0, b.h);
+      mGrad.addColorStop(0, '#4c1d95');
+      mGrad.addColorStop(0.5, '#2e1065');
+      mGrad.addColorStop(1, '#1e1b4b');
       ctx.fillStyle = mGrad;
-      ctx.fillRect(0, 0, b.w, 7);
-    } else if (isForest) {
-      const mGrad = ctx.createLinearGradient(0, 0, 0, 9);
-      mGrad.addColorStop(0, '#6ee7b7');
-      mGrad.addColorStop(1, '#10b981');
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 12);
+      ctx.fill();
+
+      // Electric magenta-cyan icing lip
+      const icingGrad = ctx.createLinearGradient(0, 0, 0, 12);
+      icingGrad.addColorStop(0, '#e879f9');
+      icingGrad.addColorStop(1, '#9333ea');
+      ctx.fillStyle = icingGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, Math.min(10, b.h * 0.45), [12, 12, 4, 4]);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(103, 232, 249, 0.85)';
+      ctx.fillRect(8, 2.5, Math.max(0, b.w - 16), 3);
+
+      if (b.oneWay) {
+        ctx.fillStyle = '#9333ea';
+        for (let dx = 22; dx < b.w - 18; dx += 36) {
+          const dl = 5 + ((dx * 7) % 8);
+          ctx.beginPath();
+          ctx.roundRect(dx - 4.5, b.h - 4, 9, dl + 4, 4.5);
+          ctx.fill();
+        }
+      }
+
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 12);
+      ctx.stroke();
+    } else if (isCandy) {
+      // Fluffy pastel marshmallow / frosted cloud platform
+      ctx.fillStyle = 'rgba(131, 24, 67, 0.16)';
+      ctx.beginPath();
+      ctx.roundRect(2, 6, b.w, b.h, 12);
+      ctx.fill();
+
+      const mGrad = ctx.createLinearGradient(0, 0, 0, b.h);
+      mGrad.addColorStop(0, '#fff7fb');
+      mGrad.addColorStop(0.45, '#fde4f2');
+      mGrad.addColorStop(1, '#e9d5ff');
       ctx.fillStyle = mGrad;
-      ctx.fillRect(0, 0, b.w, 8);
-    } else if (isCastle) {
-      ctx.fillStyle = 'rgba(216, 198, 245, 0.26)';
-      ctx.fillRect(0, 0, b.w, 5);
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 12);
+      ctx.fill();
+
+      // Strawberry icing strip on top
+      const icingGrad = ctx.createLinearGradient(0, 0, 0, 12);
+      icingGrad.addColorStop(0, '#f9a8d4');
+      icingGrad.addColorStop(1, '#f472b6');
+      ctx.fillStyle = icingGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, Math.min(11, b.h * 0.48), [12, 12, 4, 4]);
+      ctx.fill();
+
+      // Glossy icing highlight
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fillRect(8, 2.5, Math.max(0, b.w - 16), 3);
+
+      // Cute pink icing drips under one-way marshmallow slabs
+      if (b.oneWay) {
+        ctx.fillStyle = '#f9a8d4';
+        for (let dx = 22; dx < b.w - 18; dx += 36) {
+          const dl = 5 + ((dx * 7) % 8);
+          ctx.beginPath();
+          ctx.roundRect(dx - 4.5, b.h - 4, 9, dl + 4, 4.5);
+          ctx.fill();
+        }
+      }
+
+      ctx.strokeStyle = '#6b2147';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 12);
+      ctx.stroke();
     } else {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
-      ctx.fillRect(0, 0, b.w, 5);
-    }
-    ctx.restore();
-
-    // Hanging glowing crystal stalactites on mine one-way platforms
-    if (isMines && b.oneWay) {
-      for (let vx = 28; vx < b.w - 20; vx += 56) {
-        const vl = 7 + ((vx * 11) % 10);
-        ctx.fillStyle = vx % 112 === 28 ? '#22d3ee' : '#a855f7';
+      // Subtle floating shadow under one-way stone ledges
+      if (b.oneWay) {
+        ctx.fillStyle = isMines || isCastle ? 'rgba(0, 0, 0, 0.32)' : 'rgba(12, 24, 22, 0.22)';
         ctx.beginPath();
-        ctx.moveTo(vx - 4, b.h - 1);
-        ctx.lineTo(vx, b.h + vl);
-        ctx.lineTo(vx + 4, b.h - 1);
-        ctx.closePath();
+        ctx.roundRect(2, 5, b.w, b.h, 6);
         ctx.fill();
       }
-    }
 
-    // Hanging mossy tendrils on forest one-way platforms
-    if (isForest && b.oneWay) {
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
-      ctx.lineWidth = 2;
-      for (let vx = 22; vx < b.w - 16; vx += 44) {
-        const vl = 8 + ((vx * 11) % 14);
-        ctx.beginPath();
-        ctx.moveTo(vx, b.h - 2);
-        ctx.quadraticCurveTo(vx + 3, b.h + vl * 0.5, vx - 1, b.h + vl);
-        ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 6);
+      ctx.clip();
+
+      // Seamless chiseled stone masonry pattern
+      ctx.fillStyle = isMines
+        ? (tex.stoneMines ?? '#2d1e47')
+        : isCastle
+          ? (tex.stoneCastle ?? '#3b314a')
+          : isForest
+            ? (tex.stoneForest ?? '#35544e')
+            : (tex.stoneMeadow ?? '#9aa3ad');
+      ctx.fillRect(0, 0, b.w, b.h);
+
+      // Subtle vertical shading across block body
+      const vShade = ctx.createLinearGradient(0, 0, 0, Math.min(b.h, 140));
+      vShade.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
+      vShade.addColorStop(1, 'rgba(0, 0, 0, 0.28)');
+      ctx.fillStyle = vShade;
+      ctx.fillRect(0, 0, b.w, b.h);
+
+      // Top readable rim / emerald moss strip / glowing amethyst edge
+      if (isMines) {
+        const mGrad = ctx.createLinearGradient(0, 0, 0, 8);
+        mGrad.addColorStop(0, '#c4b5fd');
+        mGrad.addColorStop(1, '#6d28d9');
+        ctx.fillStyle = mGrad;
+        ctx.fillRect(0, 0, b.w, 7);
+      } else if (isForest) {
+        const mGrad = ctx.createLinearGradient(0, 0, 0, 9);
+        mGrad.addColorStop(0, '#6ee7b7');
+        mGrad.addColorStop(1, '#10b981');
+        ctx.fillStyle = mGrad;
+        ctx.fillRect(0, 0, b.w, 8);
+      } else if (isCastle) {
+        ctx.fillStyle = 'rgba(216, 198, 245, 0.26)';
+        ctx.fillRect(0, 0, b.w, 5);
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+        ctx.fillRect(0, 0, b.w, 5);
       }
-    }
+      ctx.restore();
 
-    ctx.strokeStyle = isMines ? '#0d061a' : isCastle ? '#120b1a' : isForest ? '#0b1e1a' : '#2d3748';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.roundRect(0, 0, b.w, b.h, 6);
-    ctx.stroke();
+      // Hanging glowing crystal stalactites on mine one-way platforms
+      if (isMines && b.oneWay) {
+        for (let vx = 28; vx < b.w - 20; vx += 56) {
+          const vl = 7 + ((vx * 11) % 10);
+          ctx.fillStyle = vx % 112 === 28 ? '#22d3ee' : '#a855f7';
+          ctx.beginPath();
+          ctx.moveTo(vx - 4, b.h - 1);
+          ctx.lineTo(vx, b.h + vl);
+          ctx.lineTo(vx + 4, b.h - 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Hanging mossy tendrils on forest one-way platforms
+      if (isForest && b.oneWay) {
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+        ctx.lineWidth = 2;
+        for (let vx = 22; vx < b.w - 16; vx += 44) {
+          const vl = 8 + ((vx * 11) % 14);
+          ctx.beginPath();
+          ctx.moveTo(vx, b.h - 2);
+          ctx.quadraticCurveTo(vx + 3, b.h + vl * 0.5, vx - 1, b.h + vl);
+          ctx.stroke();
+        }
+      }
+
+      ctx.strokeStyle = isMines ? '#0d061a' : isCastle ? '#120b1a' : isForest ? '#0b1e1a' : '#2d3748';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, b.h, 6);
+      ctx.stroke();
+    }
   } else if (b.kind === 'pipe') {
+    const isCandy = b.style === 'candy';
+    const isStorm = b.style === 'candy_storm';
     // Ground ambient shadow ring around pipe base
-    ctx.fillStyle = 'rgba(18, 32, 14, 0.26)';
+    ctx.fillStyle = isStorm ? 'rgba(6, 3, 18, 0.42)' : isCandy ? 'rgba(131, 24, 67, 0.22)' : 'rgba(18, 32, 14, 0.26)';
     ctx.beginPath();
     ctx.ellipse(b.w / 2, b.h + 1, b.w * 0.56, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glossy cylindrical enamel pipe gradient
-    const pGrad = ctx.createLinearGradient(0, 0, b.w, 0);
-    pGrad.addColorStop(0, '#235e1e');
-    pGrad.addColorStop(0.18, '#53b842');
-    pGrad.addColorStop(0.32, '#8ef06e');
-    pGrad.addColorStop(0.55, '#42a336');
-    pGrad.addColorStop(0.84, '#296e22');
-    pGrad.addColorStop(1, '#1a4715');
-    ctx.fillStyle = pGrad;
-    ctx.fillRect(6, 18, b.w - 12, b.h - 18);
+    if (isStorm) {
+      // Black-licorice & neon-magenta storm pillar
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(6, 18, b.w - 12, b.h - 18);
+      ctx.clip();
+      ctx.fillStyle = '#1e132c';
+      ctx.fillRect(6, 18, b.w - 12, b.h - 18);
+      ctx.fillStyle = '#c026d3';
+      for (let sy = -b.w; sy < b.h + b.w; sy += 26) {
+        ctx.beginPath();
+        ctx.moveTo(4, sy);
+        ctx.lineTo(b.w - 4, sy + 20);
+        ctx.lineTo(b.w - 4, sy + 30);
+        ctx.lineTo(4, sy + 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(6, 18, b.w - 12, b.h - 18);
 
-    // Crisp vertical specular reflection band
-    ctx.fillStyle = 'rgba(255, 255, 240, 0.34)';
-    ctx.fillRect(15, 22, 6, b.h - 24);
+      const lipGrad = ctx.createLinearGradient(0, 0, 0, 22);
+      lipGrad.addColorStop(0, '#67e8f9');
+      lipGrad.addColorStop(0.5, '#7e22ce');
+      lipGrad.addColorStop(1, '#311042');
+      ctx.fillStyle = lipGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, 22, 8);
+      ctx.fill();
+      ctx.stroke();
+    } else if (isCandy) {
+      // Peppermint candy-cane striped pillar
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(6, 18, b.w - 12, b.h - 18);
+      ctx.clip();
+      ctx.fillStyle = '#fff5f8';
+      ctx.fillRect(6, 18, b.w - 12, b.h - 18);
+      ctx.fillStyle = '#f43f5e';
+      for (let sy = -b.w; sy < b.h + b.w; sy += 26) {
+        ctx.beginPath();
+        ctx.moveTo(4, sy);
+        ctx.lineTo(b.w - 4, sy + 20);
+        ctx.lineTo(b.w - 4, sy + 32);
+        ctx.lineTo(4, sy + 12);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Cylindrical highlight & shadow
+      const cylGrad = ctx.createLinearGradient(6, 0, b.w - 6, 0);
+      cylGrad.addColorStop(0, 'rgba(107, 33, 71, 0.25)');
+      cylGrad.addColorStop(0.28, 'rgba(255, 255, 255, 0.4)');
+      cylGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
+      cylGrad.addColorStop(1, 'rgba(107, 33, 71, 0.28)');
+      ctx.fillStyle = cylGrad;
+      ctx.fillRect(6, 18, b.w - 12, b.h - 18);
+      ctx.restore();
 
-    // Shadow crease right under pipe lip
-    ctx.fillStyle = 'rgba(12, 34, 10, 0.36)';
-    ctx.fillRect(6, 22, b.w - 12, 7);
+      ctx.strokeStyle = '#6b2147';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(6, 18, b.w - 12, b.h - 18);
 
-    ctx.strokeStyle = '#173014';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(6, 18, b.w - 12, b.h - 18);
+      // Frosted pink collar lip
+      const lipGrad = ctx.createLinearGradient(0, 0, 0, 22);
+      lipGrad.addColorStop(0, '#fbcfe8');
+      lipGrad.addColorStop(0.5, '#f472b6');
+      lipGrad.addColorStop(1, '#db2777');
+      ctx.fillStyle = lipGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, 22, 8);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillRect(10, 3, 14, 14);
+      ctx.stroke();
+    } else {
+      // Glossy cylindrical enamel pipe gradient
+      const pGrad = ctx.createLinearGradient(0, 0, b.w, 0);
+      pGrad.addColorStop(0, '#235e1e');
+      pGrad.addColorStop(0.18, '#53b842');
+      pGrad.addColorStop(0.32, '#8ef06e');
+      pGrad.addColorStop(0.55, '#42a336');
+      pGrad.addColorStop(0.84, '#296e22');
+      pGrad.addColorStop(1, '#1a4715');
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(6, 18, b.w - 12, b.h - 18);
 
-    // Pipe lip collar with subtle rounded shine
-    ctx.fillStyle = pGrad;
-    ctx.beginPath();
-    ctx.roundRect(0, 0, b.w, 22, 6);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 240, 0.36)';
-    ctx.fillRect(10, 3, 12, 16);
-    ctx.stroke();
+      // Crisp vertical specular reflection band
+      ctx.fillStyle = 'rgba(255, 255, 240, 0.34)';
+      ctx.fillRect(15, 22, 6, b.h - 24);
 
-    // Corner rivets on lip collar for handcrafted mechanical look
-    ctx.fillStyle = '#1e4a19';
-    ctx.beginPath();
-    ctx.arc(8, 11, 2, 0, Math.PI * 2);
-    ctx.arc(b.w - 8, 11, 2, 0, Math.PI * 2);
-    ctx.fill();
+      // Shadow crease right under pipe lip
+      ctx.fillStyle = 'rgba(12, 34, 10, 0.36)';
+      ctx.fillRect(6, 22, b.w - 12, 7);
+
+      ctx.strokeStyle = '#173014';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(6, 18, b.w - 12, b.h - 18);
+
+      // Pipe lip collar with subtle rounded shine
+      ctx.fillStyle = pGrad;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, b.w, 22, 6);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 240, 0.36)';
+      ctx.fillRect(10, 3, 12, 16);
+      ctx.stroke();
+
+      // Corner rivets on lip collar for handcrafted mechanical look
+      ctx.fillStyle = '#1e4a19';
+      ctx.beginPath();
+      ctx.arc(8, 11, 2, 0, Math.PI * 2);
+      ctx.arc(b.w - 8, 11, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (b.kind === 'bounce') {
     const comp = b.bounceCompress ?? 0;
     const squashY = 1 - comp * 0.34;
@@ -1814,7 +2232,98 @@ export function drawBlock(
     ctx.translate(b.w / 2, b.h);
     ctx.scale(squashX, squashY);
 
-    if (b.style === 'mines') {
+    if (b.style === 'candy_storm') {
+      // Electric magenta-cyan plasma jelly bounce pad
+      const pulse = 0.72 + 0.28 * Math.sin(time * 6.8 + b.x * 0.02);
+      const glow = ctx.createRadialGradient(0, -18, 4, 0, -18, 46);
+      glow.addColorStop(0, `rgba(34, 211, 238, ${0.58 * pulse})`);
+      glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -18, 46, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#1e1b4b';
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-24, -13, 48, 13, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      const jGrad = ctx.createLinearGradient(-30, -32, 30, -10);
+      jGrad.addColorStop(0, '#22d3ee');
+      jGrad.addColorStop(0.5, '#c026d3');
+      jGrad.addColorStop(1, '#f43f5e');
+      ctx.fillStyle = jGrad;
+      ctx.beginPath();
+      ctx.roundRect(-30, -32, 60, 22, [14, 14, 6, 6]);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.8;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-9, -18);
+      ctx.lineTo(0, -25);
+      ctx.lineTo(9, -18);
+      ctx.stroke();
+    } else if (b.style === 'candy') {
+      // Soft pink-mint jelly lollipop spring pad
+      const pulse = 0.78 + 0.22 * Math.sin(time * 4.6 + b.x * 0.02);
+      const glow = ctx.createRadialGradient(0, -18, 4, 0, -18, 40);
+      glow.addColorStop(0, `rgba(249, 168, 212, ${0.46 * pulse})`);
+      glow.addColorStop(1, 'rgba(249, 168, 212, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, -18, 40, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Base shadow
+      ctx.fillStyle = 'rgba(131, 24, 67, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 24, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Candy biscuit pedestal
+      ctx.fillStyle = '#fff5f8';
+      ctx.strokeStyle = '#6b2147';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-24, -13, 48, 13, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glossy jelly cushion dome
+      const jGrad = ctx.createLinearGradient(-30, -32, 30, -10);
+      jGrad.addColorStop(0, '#6ee7b7');
+      jGrad.addColorStop(0.5, '#f472b6');
+      jGrad.addColorStop(1, '#fb7185');
+      ctx.fillStyle = jGrad;
+      ctx.beginPath();
+      ctx.roundRect(-30, -32, 60, 22, [14, 14, 6, 6]);
+      ctx.fill();
+      ctx.stroke();
+
+      // Specular shine arc
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(-11, -26, 10, 3.2, -0.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // White upward bounce chevron
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.8;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-9, -18);
+      ctx.lineTo(0, -25);
+      ctx.lineTo(9, -18);
+      ctx.stroke();
+    } else if (b.style === 'mines') {
       // Glowing cyan-amethyst crystal spring pad
       const pulse = 0.72 + 0.28 * Math.sin(time * 4.8 + b.x * 0.02);
       const glow = ctx.createRadialGradient(0, -18, 4, 0, -18, 42);
@@ -1919,6 +2428,14 @@ export function drawBlock(
 }
 
 export function drawMovingPlatform(ctx: CanvasRenderingContext2D, p: MovingPlatform): void {
+  if (p.style === 'candy_storm') {
+    drawCandyStormMovingPlatform(ctx, p);
+    return;
+  }
+  if (p.style === 'candy') {
+    drawCandyMovingPlatform(ctx, p);
+    return;
+  }
   const tex = getTextures(ctx);
   const isCastle = p.style === 'castle';
   const isForest = p.style === 'forest';
@@ -2103,6 +2620,10 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, time: number)
     return;
   }
   if (drawMinesEnemy(ctx, e, time)) {
+    ctx.restore();
+    return;
+  }
+  if (drawCandyEnemy(ctx, e, time)) {
     ctx.restore();
     return;
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getBiomeBlendAtX } from './biomes';
+import { getBiomeBlendAtX, getCandyBiomeAtX } from './biomes';
 import {
   createBossState,
   resolvePlayerBossCollision,
@@ -1124,4 +1124,146 @@ test('Ore Golem shoots escalating diamond projectiles and Mines rivals Mystic Fo
   assert.ok(minesCount >= forestCount, `Expected mines (${minesCount}) >= forest (${forestCount})`);
 });
 
+test('Level 2 (candy-clouds) is unlocked, longer, merchant-free, uniquely multi-tier, and styled consistently', () => {
+  const level2 = MAPS[1];
+  assert.equal(level2.id, 'candy-clouds');
+  assert.equal(level2.unlocked, true);
+  assert.equal(level2.biomeMode, 'candy');
+  assert.equal(level2.worldWidth, 11800);
+  assert.equal(level2.goal.x, 11420);
+  assert.equal(level2.difficulty, 'Лёгкий');
 
+  // No lava, piranha rivers, bosses, or merchants in Level 2
+  assert.ok(!level2.lavaPools || level2.lavaPools.length === 0);
+  assert.ok(!level2.riverPools || level2.riverPools.length === 0);
+  assert.ok(!level2.boss);
+  assert.ok(!level2.minesBoss);
+  assert.ok(!level2.merchants || level2.merchants.length === 0);
+
+  // Three scenic checkpoints spaced across the longer level
+  assert.equal(level2.checkpoint.x, 3100);
+  assert.equal(level2.secondCheckpoint?.x, 6120);
+  assert.equal(level2.thirdCheckpoint?.x, 9020);
+
+  // Distinct multi-elevation cloud design (not a single flat ground plane)
+  const grounds = level2.blocks
+    .filter((b) => b.kind === 'ground')
+    .sort((a, b) => a.x - b.x);
+  const distinctGroundHeights = new Set(grounds.map((g) => g.y));
+  assert.ok(
+    distinctGroundHeights.size >= 8,
+    `Expected varied ground island heights (>= 8), got ${distinctGroundHeights.size}`
+  );
+
+  // All blocks and moving platforms use candy styling
+  assert.ok(level2.blocks.every((b) => b.style === 'candy'));
+  assert.ok(level2.movingPlatforms.every((p) => p.style === 'candy'));
+
+  // All 3 unique candy enemies are present
+  const kinds = new Set(level2.enemies.map((e) => e.kind));
+  assert.ok(kinds.has('gummy_bear'));
+  assert.ok(kinds.has('candy_puff'));
+  assert.ok(kinds.has('lollipop_hopper'));
+
+  // Every ground-to-ground gap (except bridged by moving platforms) is comfortably jumpable
+  for (let i = 1; i < grounds.length; i++) {
+    const gap = grounds[i].x - (grounds[i - 1].x + grounds[i - 1].w);
+    if (gap > 140) {
+      const prevEnd = grounds[i - 1].x + grounds[i - 1].w;
+      const hasBridge = level2.movingPlatforms.some(
+        (mp) => mp.baseX - mp.rangeX <= prevEnd + 110 && mp.baseX + mp.w + mp.rangeX >= grounds[i].x - 110
+      );
+      assert.ok(hasBridge, `Wide gap (${gap}px) at ${prevEnd} must have a moving platform bridge`);
+    } else {
+      assert.ok(gap <= 140, `Expected easy gap <= 140px, got ${gap}px`);
+    }
+  }
+});
+
+test('candy biomes, music mode, and candy enemies behave properly', () => {
+  assert.equal(getCandyBiomeAtX(100).name, 'Розовые облака');
+  assert.equal(getCandyBiomeAtX(3800).name, 'Сахарная вата');
+  assert.equal(getCandyBiomeAtX(7200).name, 'Леденцовая роща');
+  assert.equal(getCandyBiomeAtX(9800).name, 'Конфетный пик');
+  assert.equal(getCandyBiomeAtX(100).candy, 1);
+  assert.equal(getBiomeBlendAtX(100).candy, 0);
+
+  assert.equal(selectMusicMode('playing', false, false, false, false, true), 'candy');
+  assert.equal(selectMusicMode('title', false, false, false, false, true), 'off');
+
+  const bear = {
+    id: 'tb',
+    kind: 'gummy_bear' as const,
+    x: 200,
+    y: 520,
+    w: 44,
+    h: 40,
+    vx: 0,
+    vy: 0,
+    minX: 100,
+    maxX: 300,
+    baseY: 520,
+    dir: 1 as const,
+    alive: true,
+    koTimer: 0,
+    koVy: 0,
+    phase: 0,
+    hopTimer: 0,
+    telegraphTimer: 0,
+    grounded: true,
+    hitFlash: 0,
+  };
+  const puff = {
+    id: 'tp',
+    kind: 'candy_puff' as const,
+    x: 200,
+    y: 440,
+    w: 48,
+    h: 36,
+    vx: 0,
+    vy: 0,
+    minX: 100,
+    maxX: 300,
+    baseY: 440,
+    dir: -1 as const,
+    alive: true,
+    koTimer: 0,
+    koVy: 0,
+    phase: 0,
+    hopTimer: 0,
+    telegraphTimer: 0,
+    grounded: false,
+    hitFlash: 0,
+  };
+  const hopper = {
+    id: 'th',
+    kind: 'lollipop_hopper' as const,
+    x: 200,
+    y: 514,
+    w: 40,
+    h: 46,
+    vx: 0,
+    vy: 0,
+    minX: 100,
+    maxX: 300,
+    baseY: 514,
+    dir: 1 as const,
+    alive: true,
+    koTimer: 0,
+    koVy: 0,
+    phase: 1.9,
+    hopTimer: 0.01,
+    telegraphTimer: 0,
+    grounded: true,
+    hitFlash: 0,
+  };
+
+  updateEnemies([bear, puff, hopper], 0.05, 1.0);
+  assert.ok(bear.x > 200, 'gummy_bear should move forward');
+  assert.ok(puff.x < 200, 'candy_puff should float forward');
+  assert.ok(hopper.telegraphTimer > 0, 'lollipop_hopper should telegraph before hopping');
+
+  const drop = maybeCreateHeartPickup(puff, 'h-puff', () => 0.01);
+  assert.ok(drop);
+  assert.equal(drop.hover, true, 'candy_puff heart drops should hover');
+});

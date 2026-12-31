@@ -153,6 +153,13 @@ export default function App() {
   };
 
   const activeChar = getCharacterById(hud.characterId);
+  const unlockedMaps = MAPS.filter((m) => m.unlocked);
+  const currentMapIndex = unlockedMaps.findIndex((m) => m.id === hud.mapId);
+  const activeMap = unlockedMaps[currentMapIndex] ?? unlockedMaps[0];
+  const nextMap =
+    currentMapIndex >= 0 && currentMapIndex + 1 < unlockedMaps.length
+      ? unlockedMaps[currentMapIndex + 1]
+      : null;
 
   return (
     <div className="relative w-full h-full overflow-hidden">
@@ -211,24 +218,30 @@ export default function App() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 <div className="flex flex-col gap-1.5">
                   <span className="font-display text-sm font-bold text-[#2d1f18] px-0.5">
-                    Карта
+                    Уровень
                   </span>
-                  {MAPS.filter((m) => m.unlocked).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      data-selected={hud.mapId === m.id ? 'true' : 'false'}
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        handleSelectMap(m.id);
-                      }}
-                      className="map-chip flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left cursor-pointer h-full"
-                    >
-                      <div className="font-display text-sm font-bold text-[#2d1f18] truncate">
-                        {m.name}
-                      </div>
-                    </button>
-                  ))}
+                  <div className="flex flex-col gap-1.5">
+                    {unlockedMaps.map((m, idx) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        data-map-choice={m.id}
+                        data-selected={hud.mapId === m.id ? 'true' : 'false'}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          handleSelectMap(m.id);
+                        }}
+                        className="map-chip flex items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left cursor-pointer"
+                      >
+                        <div className="font-display text-sm font-bold text-[#2d1f18] truncate">
+                          {idx + 1}. {m.name}
+                        </div>
+                        <span className="text-[11px] font-bold text-[#7c5c4b] shrink-0">
+                          {m.difficulty}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
@@ -267,7 +280,7 @@ export default function App() {
               {/* Primary CTA */}
               <div className="flex items-center justify-between gap-3 pt-0.5">
                 <div className="text-xs font-bold text-[#685245] font-mono-num">
-                  {hud.bestScore > 0 ? `Рекорд: ${hud.bestScore}` : 'Стартовая карта готова'}
+                  {hud.bestScore > 0 ? `Рекорд: ${hud.bestScore}` : activeMap.subtitle}
                 </div>
                 <button
                   type="button"
@@ -431,30 +444,42 @@ export default function App() {
               <button
                 type="button"
                 aria-label="Влево"
+                onContextMenu={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  engineRef.current?.setTouchControl('left', true);
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture errors on synthetic events
+                  }
+                  engineRef.current?.setTouchControl('left', true, e.pointerId);
                 }}
-                onPointerUp={() => engineRef.current?.setTouchControl('left', false)}
-                onPointerCancel={() => engineRef.current?.setTouchControl('left', false)}
-                onLostPointerCapture={() => engineRef.current?.setTouchControl('left', false)}
-                className="touch-control-btn game-icon-btn w-15 h-15 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center opacity-85 active:opacity-100"
+                onPointerUp={(e) => engineRef.current?.setTouchControl('left', false, e.pointerId)}
+                onPointerCancel={(e) => engineRef.current?.setTouchControl('left', false, e.pointerId)}
+                onPointerLeave={(e) => engineRef.current?.setTouchControl('left', false, e.pointerId)}
+                onLostPointerCapture={(e) => engineRef.current?.setTouchControl('left', false, e.pointerId)}
+                className="touch-control-btn game-icon-btn w-15 h-15 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center opacity-85 active:opacity-100 select-none"
               >
                 <ArrowLeft className="w-7 h-7" />
               </button>
               <button
                 type="button"
                 aria-label="Вправо"
+                onContextMenu={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  engineRef.current?.setTouchControl('right', true);
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture errors on synthetic events
+                  }
+                  engineRef.current?.setTouchControl('right', true, e.pointerId);
                 }}
-                onPointerUp={() => engineRef.current?.setTouchControl('right', false)}
-                onPointerCancel={() => engineRef.current?.setTouchControl('right', false)}
-                onLostPointerCapture={() => engineRef.current?.setTouchControl('right', false)}
-                className="touch-control-btn game-icon-btn w-15 h-15 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center opacity-85 active:opacity-100"
+                onPointerUp={(e) => engineRef.current?.setTouchControl('right', false, e.pointerId)}
+                onPointerCancel={(e) => engineRef.current?.setTouchControl('right', false, e.pointerId)}
+                onPointerLeave={(e) => engineRef.current?.setTouchControl('right', false, e.pointerId)}
+                onLostPointerCapture={(e) => engineRef.current?.setTouchControl('right', false, e.pointerId)}
+                className="touch-control-btn game-icon-btn w-15 h-15 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center opacity-85 active:opacity-100 select-none"
               >
                 <ArrowRight className="w-7 h-7" />
               </button>
@@ -477,15 +502,21 @@ export default function App() {
               <button
                 type="button"
                 aria-label="Рывок"
+                onContextMenu={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  engineRef.current?.setTouchControl('dash', true);
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture errors on synthetic events
+                  }
+                  engineRef.current?.setTouchControl('dash', true, e.pointerId);
                 }}
-                onPointerUp={() => engineRef.current?.setTouchControl('dash', false)}
-                onPointerCancel={() => engineRef.current?.setTouchControl('dash', false)}
-                onLostPointerCapture={() => engineRef.current?.setTouchControl('dash', false)}
-                className={`touch-control-btn game-icon-btn w-14 h-14 sm:w-15 sm:h-15 rounded-2xl flex items-center justify-center ${
+                onPointerUp={(e) => engineRef.current?.setTouchControl('dash', false, e.pointerId)}
+                onPointerCancel={(e) => engineRef.current?.setTouchControl('dash', false, e.pointerId)}
+                onPointerLeave={(e) => engineRef.current?.setTouchControl('dash', false, e.pointerId)}
+                onLostPointerCapture={(e) => engineRef.current?.setTouchControl('dash', false, e.pointerId)}
+                className={`touch-control-btn game-icon-btn w-14 h-14 sm:w-15 sm:h-15 rounded-2xl flex items-center justify-center select-none ${
                   hud.dashReady ? 'opacity-90' : 'opacity-50'
                 }`}
               >
@@ -494,15 +525,21 @@ export default function App() {
               <button
                 type="button"
                 aria-label="Прыжок"
+                onContextMenu={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
                   e.preventDefault();
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  engineRef.current?.setTouchControl('jump', true);
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Ignore capture errors on synthetic events
+                  }
+                  engineRef.current?.setTouchControl('jump', true, e.pointerId);
                 }}
-                onPointerUp={() => engineRef.current?.setTouchControl('jump', false)}
-                onPointerCancel={() => engineRef.current?.setTouchControl('jump', false)}
-                onLostPointerCapture={() => engineRef.current?.setTouchControl('jump', false)}
-                className="touch-control-btn game-btn-primary w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-2xl flex items-center justify-center opacity-90 active:opacity-100"
+                onPointerUp={(e) => engineRef.current?.setTouchControl('jump', false, e.pointerId)}
+                onPointerCancel={(e) => engineRef.current?.setTouchControl('jump', false, e.pointerId)}
+                onPointerLeave={(e) => engineRef.current?.setTouchControl('jump', false, e.pointerId)}
+                onLostPointerCapture={(e) => engineRef.current?.setTouchControl('jump', false, e.pointerId)}
+                className="touch-control-btn game-btn-primary w-16 h-16 sm:w-[70px] sm:h-[70px] rounded-2xl flex items-center justify-center opacity-90 active:opacity-100 select-none"
               >
                 <ArrowUp className="w-8 h-8" />
               </button>
@@ -663,6 +700,32 @@ export default function App() {
                     className="game-btn-secondary font-display text-base font-bold py-2.5 rounded-xl cursor-pointer"
                   >
                     Попробовать снова
+                  </button>
+                </>
+              ) : hud.outcome === 'victory' && nextMap ? (
+                <>
+                  <button
+                    type="button"
+                    data-next-level={nextMap.id}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      engineRef.current?.playMap(nextMap.id);
+                    }}
+                    className="game-btn-primary font-display text-base font-extrabold py-2.5 rounded-xl cursor-pointer inline-flex items-center justify-center gap-2"
+                  >
+                    Следующий уровень: {nextMap.name}
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    data-start="true"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      engineRef.current?.startGame();
+                    }}
+                    className="game-btn-secondary font-display text-base font-bold py-2.5 rounded-xl cursor-pointer"
+                  >
+                    Играть снова
                   </button>
                 </>
               ) : (

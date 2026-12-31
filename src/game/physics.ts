@@ -374,6 +374,132 @@ export function updateEnemies(enemies: Enemy[], dt: number, time: number): void 
           e.grounded = true;
         }
       }
+    } else if (e.kind === 'gummy_bear') {
+      // Candy Mob 1: Plump, gentle waddling jelly bear patrol (easy speed)
+      const speed = 56;
+      e.vx = e.dir * speed;
+      e.x += e.vx * dt;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x >= e.maxX) {
+        e.x = e.maxX;
+        e.dir = -1;
+      }
+      e.phase += dt * 5.8;
+    } else if (e.kind === 'candy_puff') {
+      // Candy Mob 2: Fluffy floating cotton-candy cloud drifting on a calm sine wave
+      const speed = 62;
+      e.vx = e.dir * speed;
+      e.x += e.vx * dt;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x >= e.maxX) {
+        e.x = e.maxX;
+        e.dir = -1;
+      }
+      e.y = e.baseY + Math.sin(time * 2.3 + e.phase) * 22;
+    } else if (e.kind === 'lollipop_hopper') {
+      // Candy Mob 3: Cheerful swirling lollipop that telegraphs and does gentle hops
+      e.phase += dt;
+      if (e.grounded) {
+        e.vx = 0;
+        const cycle = e.phase % 2.4;
+        if (cycle > 1.8) {
+          e.telegraphTimer = Math.min(1, (cycle - 1.8) / 0.5);
+        } else {
+          e.telegraphTimer = 0;
+        }
+        if (cycle >= 2.3) {
+          e.grounded = false;
+          e.vy = -355;
+          e.vx = e.dir * 66;
+          e.telegraphTimer = 0;
+        }
+      } else {
+        e.vy += 1160 * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.x <= e.minX) {
+          e.x = e.minX;
+          e.dir = 1;
+          e.vx = Math.abs(e.vx);
+        } else if (e.x >= e.maxX) {
+          e.x = e.maxX;
+          e.dir = -1;
+          e.vx = -Math.abs(e.vx);
+        }
+        if (e.y >= e.baseY) {
+          e.y = e.baseY;
+          e.vy = 0;
+          e.grounded = true;
+          e.dir = e.dir === 1 ? -1 : 1;
+        }
+      }
+    } else if (e.kind === 'dark_gummy_bear') {
+      // Storm Mob 1: Aggressive fast shadow-berry gummy bear patrol
+      const speed = 114;
+      e.vx = e.dir * speed;
+      e.x += e.vx * dt;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x >= e.maxX) {
+        e.x = e.maxX;
+        e.dir = -1;
+      }
+      e.phase += dt * 10.5;
+    } else if (e.kind === 'storm_puff') {
+      // Storm Mob 2: Crackling dark thundercloud puff swooping faster on a wide sine wave
+      const speed = 122;
+      e.vx = e.dir * speed;
+      e.x += e.vx * dt;
+      if (e.x <= e.minX) {
+        e.x = e.minX;
+        e.dir = 1;
+      } else if (e.x >= e.maxX) {
+        e.x = e.maxX;
+        e.dir = -1;
+      }
+      e.y = e.baseY + Math.sin(time * 3.8 + e.phase) * 30;
+    } else if (e.kind === 'licorice_hopper') {
+      // Storm Mob 3: Fierce black-licorice hopper with rapid telegraph and tall lunging leap
+      e.phase += dt;
+      if (e.grounded) {
+        e.vx = 0;
+        const cycle = e.phase % 1.45;
+        if (cycle > 1.0) {
+          e.telegraphTimer = Math.min(1, (cycle - 1.0) / 0.38);
+        } else {
+          e.telegraphTimer = 0;
+        }
+        if (cycle >= 1.38) {
+          e.grounded = false;
+          e.vy = -445;
+          e.vx = e.dir * 132;
+          e.telegraphTimer = 0;
+        }
+      } else {
+        e.vy += 1240 * dt;
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.x <= e.minX) {
+          e.x = e.minX;
+          e.dir = 1;
+          e.vx = Math.abs(e.vx);
+        } else if (e.x >= e.maxX) {
+          e.x = e.maxX;
+          e.dir = -1;
+          e.vx = -Math.abs(e.vx);
+        }
+        if (e.y >= e.baseY) {
+          e.y = e.baseY;
+          e.vy = 0;
+          e.grounded = true;
+          e.dir = e.dir === 1 ? -1 : 1;
+        }
+      }
     }
   }
 }
@@ -871,7 +997,12 @@ export function maybeCreateHeartPickup(
   rng: () => number = Math.random
 ): HeartPickup | null {
   if (rng() >= HEART_DROP_CHANCE) return null;
-  const hover = enemy.kind === 'wasp' || enemy.kind === 'wisp' || enemy.kind === 'bat';
+  const hover =
+    enemy.kind === 'wasp' ||
+    enemy.kind === 'wisp' ||
+    enemy.kind === 'bat' ||
+    enemy.kind === 'candy_puff' ||
+    enemy.kind === 'storm_puff';
   return {
     id,
     x: enemy.x + enemy.w / 2,

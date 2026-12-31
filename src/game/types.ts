@@ -53,7 +53,7 @@ export interface Block {
   w: number;
   h: number;
   kind: BlockKind;
-  style?: 'default' | 'castle' | 'forest' | 'mines';
+  style?: 'default' | 'castle' | 'forest' | 'mines' | 'candy' | 'candy_storm';
   /** If true, player can jump up through from underneath while top remains solid (enemies remain blocked) */
   oneWay?: boolean;
   used?: boolean;
@@ -112,7 +112,7 @@ export interface PiranhaState {
   chompPhase: number;
 }
 
-export type MerchantTheme = 'alpine' | 'canyon' | 'castle' | 'dungeon' | 'forest' | 'river' | 'mines';
+export type MerchantTheme = 'alpine' | 'canyon' | 'castle' | 'dungeon' | 'forest' | 'river' | 'mines' | 'candy' | 'candy_storm';
 
 export interface MerchantDef {
   id: string;
@@ -209,7 +209,7 @@ export interface MovingPlatform {
   phase: number;
   vx: number;
   vy: number;
-  style?: 'default' | 'castle' | 'forest' | 'mines';
+  style?: 'default' | 'castle' | 'forest' | 'mines' | 'candy' | 'candy_storm';
 }
 
 export interface Coin {
@@ -275,7 +275,13 @@ export type EnemyKind =
   | 'beetle'
   | 'bat'
   | 'crystal_slime'
-  | 'ore_beetle';
+  | 'ore_beetle'
+  | 'gummy_bear'
+  | 'candy_puff'
+  | 'lollipop_hopper'
+  | 'dark_gummy_bear'
+  | 'storm_puff'
+  | 'licorice_hopper';
 
 export interface Enemy {
   id: string;
@@ -335,7 +341,22 @@ export interface PropDecor {
     | 'mlantern'
     | 'mcart'
     | 'mrail'
-    | 'msign';
+    | 'msign'
+    | 'cotton_tree'
+    | 'lollipop'
+    | 'candy_cane'
+    | 'macaron'
+    | 'gummy_bush'
+    | 'candy_sign'
+    | 'sugar_flower'
+    | 'cupcake'
+    | 'storm_tree'
+    | 'dark_lollipop'
+    | 'licorice_cane'
+    | 'dark_macaron'
+    | 'storm_bush'
+    | 'storm_sign'
+    | 'dark_cupcake';
   scale: number;
   variant: number;
 }
@@ -362,6 +383,7 @@ export interface MapDefinition {
   unlocked: boolean;
   worldWidth: number;
   worldHeight: number;
+  biomeMode?: 'default' | 'candy';
   spawnX: number;
   spawnY: number;
   theme: MapTheme;

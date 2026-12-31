@@ -1,10 +1,12 @@
 import type { GamePhase } from './types';
 
-export type MusicMode = 'off' | 'meadow' | 'castle' | 'boss' | 'forest' | 'mines';
+export type MusicMode = 'off' | 'meadow' | 'castle' | 'boss' | 'forest' | 'mines' | 'candy' | 'candy_storm';
 
 /**
  * Maps current game state and zone to the adaptive lo-fi soundtrack mood:
  * - title / paused / gameover -> silent ('off')
+ * - candy storm biome -> tense, fast minor-key storm-candy electro ('candy_storm')
+ * - candy clouds level -> bright, sparkly pastel music-box pop ('candy')
  * - active boss fight -> intense & ominous ('boss')
  * - deep crystal mines -> moody subterranean crystalline lo-fi ('mines')
  * - mystic forest past castle exit -> dreamy, mysterious lo-fi ('forest')
@@ -16,9 +18,13 @@ export function selectMusicMode(
   inCastle: boolean,
   bossActive: boolean,
   inForest = false,
-  inMines = false
+  inMines = false,
+  inCandy = false,
+  inCandyStorm = false
 ): MusicMode {
   if (phase !== 'playing') return 'off';
+  if (inCandyStorm) return 'candy_storm';
+  if (inCandy) return 'candy';
   if (bossActive) return 'boss';
   if (inMines) return 'mines';
   if (inForest) return 'forest';
@@ -76,6 +82,22 @@ const MINES_BARS: ChordBar[] = [
   { bass: 31, chord: [47, 53, 56, 59], lead: [71, -1, -1, 74, -1, 72, -1, 67] },
 ];
 
+// Sparkly pastel cotton-candy Gmaj7 - D6 - Em7 - Cmaj7 music-box lo-fi pop
+const CANDY_BARS: ChordBar[] = [
+  { bass: 43, chord: [59, 62, 66, 71], lead: [79, 83, 81, -1, 78, -1, 74, 79] },
+  { bass: 38, chord: [57, 62, 66, 69], lead: [81, -1, 78, 74, 78, 81, 86, -1] },
+  { bass: 40, chord: [55, 59, 62, 67], lead: [83, -1, 79, 76, 79, -1, 74, 76] },
+  { bass: 36, chord: [55, 59, 60, 64], lead: [76, 79, 83, -1, 84, 83, 79, -1] },
+];
+
+// Stormy dark-candy Em - Cmaj7 - Am7 - B7 fast minor thunder-bells progression
+const CANDY_STORM_BARS: ChordBar[] = [
+  { bass: 40, chord: [52, 55, 59, 64], lead: [76, -1, 79, 78, 76, 71, 74, -1] },
+  { bass: 36, chord: [48, 52, 55, 59], lead: [72, 76, 79, -1, 78, 76, 72, -1] },
+  { bass: 33, chord: [48, 52, 55, 60], lead: [72, -1, 76, 74, 72, 69, 71, -1] },
+  { bass: 35, chord: [47, 51, 57, 59], lead: [71, 75, 78, -1, 79, 78, 75, 71] },
+];
+
 interface ModeConfig {
   bpm: number;
   filterHz: number;
@@ -119,6 +141,20 @@ const MODE_CONFIGS: Record<Exclude<MusicMode, 'off'>, ModeConfig> = {
     masterVol: 0.24,
     bars: MINES_BARS,
     swing: 0.025,
+  },
+  candy: {
+    bpm: 98,
+    filterHz: 2650,
+    masterVol: 0.22,
+    bars: CANDY_BARS,
+    swing: 0.055,
+  },
+  candy_storm: {
+    bpm: 118,
+    filterHz: 1950,
+    masterVol: 0.24,
+    bars: CANDY_STORM_BARS,
+    swing: 0.02,
   },
 };
 
@@ -289,10 +325,27 @@ export class LoFiMusicPlayer {
     const step = globalStep % 8;
     const bar = cfg.bars[barIdx];
 
-    // 1. Chords (warm Rhodes outdoors, brooding organ/pad in castle, pulsing stab in boss fight, ethereal pad in forest)
+    // 1. Chords (warm Rhodes outdoors, brooding organ/pad in castle, pulsing stab in boss fight, ethereal pad in forest, sparkly pad in candy, tense thunder pad in candy_storm)
     if (mode === 'meadow') {
       if (step === 0 || step === 4) {
         this.playChordPad(bar.chord, time, stepDur * 3.8, 0.085, 'triangle', true);
+      }
+    } else if (mode === 'candy') {
+      if (step === 0 || step === 4) {
+        this.playChordPad(bar.chord, time, stepDur * 3.4, 0.082, 'sine', true);
+      }
+      // Subtle sparkly arpeggio shimmer on off-beats
+      if (step === 2 || step === 6) {
+        const arpNote = bar.chord[(step === 2 ? 1 : 3) % bar.chord.length] + 12;
+        this.playPluck(arpNote, time, stepDur * 1.4, 0.032, 'sine', true);
+      }
+    } else if (mode === 'candy_storm') {
+      if (step === 0 || step === 4) {
+        this.playChordPad(bar.chord, time, stepDur * 2.2, 0.072, 'sawtooth', true);
+      }
+      if (step === 2 || step === 6) {
+        const arpNote = bar.chord[(step === 2 ? 2 : 3) % bar.chord.length] + 12;
+        this.playPluck(arpNote, time, stepDur * 0.9, 0.036, 'square', true);
       }
     } else if (mode === 'forest') {
       if (step === 0) {
@@ -313,6 +366,14 @@ export class LoFiMusicPlayer {
     if (mode === 'meadow') {
       if (step === 0) this.playBass(bar.bass, time, stepDur * 3.5, 0.24, 'sine');
       if (step === 5) this.playBass(bar.bass + 7, time, stepDur * 1.8, 0.16, 'sine');
+    } else if (mode === 'candy') {
+      if (step === 0) this.playBass(bar.bass, time, stepDur * 2.2, 0.22, 'sine');
+      if (step === 2) this.playBass(bar.bass + 12, time, stepDur * 1.0, 0.09, 'triangle');
+      if (step === 4) this.playBass(bar.bass + 7, time, stepDur * 2.1, 0.18, 'sine');
+      if (step === 6) this.playBass(bar.bass + 12, time, stepDur * 1.0, 0.08, 'triangle');
+    } else if (mode === 'candy_storm') {
+      const bassNote = step % 2 === 0 ? bar.bass : bar.bass + 12;
+      this.playBass(bassNote, time, stepDur * 0.78, step % 2 === 0 ? 0.25 : 0.12, 'sawtooth');
     } else if (mode === 'forest') {
       if (step === 0) this.playBass(bar.bass, time, stepDur * 4.8, 0.21, 'sine');
       if (step === 5) this.playBass(bar.bass + 5, time, stepDur * 2.2, 0.12, 'triangle');
@@ -325,11 +386,18 @@ export class LoFiMusicPlayer {
       this.playBass(bassNote, time, stepDur * 0.72, step % 2 === 0 ? 0.26 : 0.13, 'sawtooth');
     }
 
-    // 3. Lead melody / atmospheric bells / ominous riff / enchanting flute-chimes
+    // 3. Lead melody / atmospheric bells / ominous riff / enchanting flute-chimes / celesta music-box / storm bells
     const leadNote = bar.lead[step];
     if (leadNote > 0) {
       if (mode === 'meadow') {
         this.playPluck(leadNote, time, stepDur * 1.7, 0.075, 'triangle', true);
+      } else if (mode === 'candy') {
+        this.playPluck(leadNote, time, stepDur * 1.9, 0.072, 'triangle', true);
+        // Music-box harmonic overtone bell an octave higher
+        this.playPluck(leadNote + 12, time + 0.008, stepDur * 1.2, 0.036, 'sine', true);
+      } else if (mode === 'candy_storm') {
+        this.playPluck(leadNote, time, stepDur * 1.05, 0.078, 'square', true);
+        this.playPluck(leadNote + 12, time + 0.01, stepDur * 0.85, 0.03, 'triangle', true);
       } else if (mode === 'forest') {
         this.playPluck(leadNote, time, stepDur * 2.6, 0.065, 'sine', true);
         if (step % 4 === 0) {
@@ -349,6 +417,16 @@ export class LoFiMusicPlayer {
       this.playHat(time, step % 2 === 0 ? 0.025 : 0.015);
       // Soft vinyl tick texture occasionally
       if (step === 3 && Math.random() < 0.35) this.playHat(time + 0.04, 0.012);
+    } else if (mode === 'candy') {
+      // Bouncy upbeat pop-lo-fi pulse with airy shaker
+      if (step === 0 || step === 4) this.playKick(time, 0.2, 132, 48);
+      if (step === 2 || step === 6) this.playSnare(time, 0.042, 2400);
+      this.playHat(time, step % 2 === 0 ? 0.02 : 0.028);
+    } else if (mode === 'candy_storm') {
+      // Urgent storm-candy pulse with crisp driving hats
+      if (step === 0 || step === 3 || step === 4) this.playKick(time, 0.28, 148, 40);
+      if (step === 2 || step === 6) this.playSnare(time, 0.095, 2100);
+      this.playHat(time, step % 2 === 0 ? 0.032 : 0.02);
     } else if (mode === 'forest') {
       if (step === 0 || step === 6) this.playKick(time, 0.18, 102, 38);
       if (step === 4) this.playSnare(time, 0.04, 1600);

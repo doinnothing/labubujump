@@ -1,4 +1,13 @@
-export type BiomeId = 'meadow' | 'mountains' | 'canyon' | 'castle' | 'dungeon' | 'forest' | 'mines';
+export type BiomeId =
+  | 'meadow'
+  | 'mountains'
+  | 'canyon'
+  | 'castle'
+  | 'dungeon'
+  | 'forest'
+  | 'mines'
+  | 'candy'
+  | 'candy_storm';
 
 export interface BiomeBlend {
   id: BiomeId;
@@ -16,6 +25,44 @@ export interface BiomeBlend {
   forest: number;
   /** 0..1 deep dark-violet crystal & diamond mines past the forest */
   mines: number;
+  /** 0..1 pastel pink cotton-candy cloud world (Level 2) */
+  candy: number;
+  /** 0..1 dark stormy candy nightmare biome (Level 2, Biome 2) */
+  candyStorm: number;
+}
+
+export function getCandyBiomeAtX(worldX: number): BiomeBlend {
+  const candyStorm = smoothstep((worldX - 11200) / 800);
+  let id: BiomeId = candyStorm >= 0.5 ? 'candy_storm' : 'candy';
+  let name = 'Розовые облака';
+  if (worldX >= 14650) {
+    name = 'Чёрный зефир';
+  } else if (worldX >= 12000) {
+    name = 'Штормовые тучи';
+  } else if (worldX >= 11350) {
+    name = 'Грозовая застава';
+  } else if (worldX >= 8850) {
+    name = 'Конфетный пик';
+  } else if (worldX >= 5900) {
+    name = 'Леденцовая роща';
+  } else if (worldX >= 2950) {
+    name = 'Сахарная вата';
+  }
+  return {
+    id,
+    name,
+    meadow: 0,
+    mountains: 0,
+    canyon: 0,
+    castle: 0,
+    dungeon: 0,
+    tower: 0,
+    forge: 0,
+    forest: 0,
+    mines: 0,
+    candy: 1 - candyStorm,
+    candyStorm,
+  };
 }
 
 function smoothstep(t: number): number {
@@ -127,5 +174,7 @@ export function getBiomeBlendAtX(worldX: number): BiomeBlend {
     forge: inForge,
     forest,
     mines,
+    candy: 0,
+    candyStorm: 0,
   };
 }
