@@ -1124,26 +1124,34 @@ test('Ore Golem shoots escalating diamond projectiles and Mines rivals Mystic Fo
   assert.ok(minesCount >= forestCount, `Expected mines (${minesCount}) >= forest (${forestCount})`);
 });
 
-test('Level 2 (candy-clouds) is unlocked, longer, merchant-free, uniquely multi-tier, and styled consistently', () => {
+test('Level 2 (candy-clouds) has transition merchant, long harder dark storm biome, unique styling, and valid bridges', () => {
   const level2 = MAPS[1];
   assert.equal(level2.id, 'candy-clouds');
   assert.equal(level2.unlocked, true);
   assert.equal(level2.biomeMode, 'candy');
-  assert.equal(level2.worldWidth, 11800);
-  assert.equal(level2.goal.x, 11420);
-  assert.equal(level2.difficulty, 'Лёгкий');
+  assert.equal(level2.worldWidth, 22400);
+  assert.equal(level2.goal.x, 22120);
+  assert.equal(level2.difficulty, 'Средний');
 
-  // No lava, piranha rivers, bosses, or merchants in Level 2
+  // No lava, piranha rivers, or bosses in Level 2
   assert.ok(!level2.lavaPools || level2.lavaPools.length === 0);
   assert.ok(!level2.riverPools || level2.riverPools.length === 0);
   assert.ok(!level2.boss);
   assert.ok(!level2.minesBoss);
-  assert.ok(!level2.merchants || level2.merchants.length === 0);
 
-  // Three scenic checkpoints spaced across the longer level
+  // Merchant placed right before the end of the first biome and start of the dark storm biome
+  assert.ok(level2.merchants && level2.merchants.length === 1);
+  assert.equal(level2.merchants[0].id, 'm-candy-storm');
+  assert.equal(level2.merchants[0].x, 11460);
+  assert.equal(level2.merchants[0].y, 506);
+
+  // Six scenic checkpoints spaced across both biomes
   assert.equal(level2.checkpoint.x, 3100);
   assert.equal(level2.secondCheckpoint?.x, 6120);
   assert.equal(level2.thirdCheckpoint?.x, 9020);
+  assert.equal(level2.fourthCheckpoint?.x, 12160);
+  assert.equal(level2.fifthCheckpoint?.x, 15360);
+  assert.equal(level2.sixthCheckpoint?.x, 18520);
 
   // Distinct multi-elevation cloud design (not a single flat ground plane)
   const grounds = level2.blocks
@@ -1155,41 +1163,83 @@ test('Level 2 (candy-clouds) is unlocked, longer, merchant-free, uniquely multi-
     `Expected varied ground island heights (>= 8), got ${distinctGroundHeights.size}`
   );
 
-  // All blocks and moving platforms use candy styling
-  assert.ok(level2.blocks.every((b) => b.style === 'candy'));
-  assert.ok(level2.movingPlatforms.every((p) => p.style === 'candy'));
+  // All blocks and moving platforms use candy or candy_storm styling
+  assert.ok(level2.blocks.every((b) => b.style === 'candy' || b.style === 'candy_storm'));
+  assert.ok(level2.movingPlatforms.every((p) => p.style === 'candy' || p.style === 'candy_storm'));
+  assert.ok(
+    level2.blocks.filter((b) => b.x >= 11995).every((b) => b.style === 'candy_storm'),
+    'All storm biome blocks should use candy_storm style'
+  );
+  assert.ok(
+    level2.movingPlatforms.filter((p) => p.baseX >= 11995).every((p) => p.style === 'candy_storm'),
+    'All storm biome moving platforms should use candy_storm style'
+  );
 
-  // All 3 unique candy enemies are present
+  // All 3 pastel candy enemies and all 3 dark storm enemies are present
   const kinds = new Set(level2.enemies.map((e) => e.kind));
   assert.ok(kinds.has('gummy_bear'));
   assert.ok(kinds.has('candy_puff'));
   assert.ok(kinds.has('lollipop_hopper'));
+  assert.ok(kinds.has('dark_gummy_bear'));
+  assert.ok(kinds.has('storm_puff'));
+  assert.ok(kinds.has('licorice_hopper'));
 
-  // Every ground-to-ground gap (except bridged by moving platforms) is comfortably jumpable
+  const pastelCount = level2.enemies.filter((e) => e.x < 11900).length;
+  const stormCount = level2.enemies.filter((e) => e.x >= 11900).length;
+  assert.ok(stormCount > pastelCount, `Expected storm enemies (${stormCount}) > pastel (${pastelCount})`);
+
+  // Every ground-to-ground gap is comfortably jumpable or bridged by moving platforms / floating islands
+  const oneWays = level2.blocks.filter((b) => b.oneWay);
   for (let i = 1; i < grounds.length; i++) {
-    const gap = grounds[i].x - (grounds[i - 1].x + grounds[i - 1].w);
-    if (gap > 140) {
-      const prevEnd = grounds[i - 1].x + grounds[i - 1].w;
-      const hasBridge = level2.movingPlatforms.some(
-        (mp) => mp.baseX - mp.rangeX <= prevEnd + 110 && mp.baseX + mp.w + mp.rangeX >= grounds[i].x - 110
+    const prevEnd = grounds[i - 1].x + grounds[i - 1].w;
+    const nextStart = grounds[i].x;
+    const gap = nextStart - prevEnd;
+    const maxEasyGap = nextStart >= 11900 ? 190 : 140;
+    if (gap > maxEasyGap) {
+      const spans = [
+        ...level2.movingPlatforms.map((mp) => ({
+          start: mp.baseX - mp.rangeX,
+          end: mp.baseX + mp.w + mp.rangeX,
+        })),
+        ...oneWays.map((b) => ({ start: b.x, end: b.x + b.w })),
+      ].sort((a, b) => a.start - b.start);
+      let coveredUntil = prevEnd;
+      const maxHop = 175;
+      for (const s of spans) {
+        if (s.end <= coveredUntil) continue;
+        if (s.start <= coveredUntil + maxHop) {
+          coveredUntil = Math.max(coveredUntil, s.end);
+        }
+      }
+      assert.ok(
+        coveredUntil + maxHop >= nextStart,
+        `Wide gap (${gap}px) from ${prevEnd} to ${nextStart} is not bridged (reached ${coveredUntil})`
       );
-      assert.ok(hasBridge, `Wide gap (${gap}px) at ${prevEnd} must have a moving platform bridge`);
     } else {
-      assert.ok(gap <= 140, `Expected easy gap <= 140px, got ${gap}px`);
+      assert.ok(gap <= maxEasyGap, `Expected gap <= ${maxEasyGap}px, got ${gap}px`);
     }
   }
 });
 
-test('candy biomes, music mode, and candy enemies behave properly', () => {
+test('candy biomes, storm biomes, music modes, and candy enemies behave properly', () => {
   assert.equal(getCandyBiomeAtX(100).name, 'Розовые облака');
   assert.equal(getCandyBiomeAtX(3800).name, 'Сахарная вата');
   assert.equal(getCandyBiomeAtX(7200).name, 'Леденцовая роща');
   assert.equal(getCandyBiomeAtX(9800).name, 'Конфетный пик');
+  assert.equal(getCandyBiomeAtX(11500).name, 'Грозовая застава');
+  assert.equal(getCandyBiomeAtX(12500).name, 'Штормовые тучи');
+  assert.equal(getCandyBiomeAtX(16000).name, 'Лакричная бездна');
+  assert.equal(getCandyBiomeAtX(19000).name, 'Чёрный зефир');
+  assert.equal(getCandyBiomeAtX(21000).name, 'Эпицентр бури');
   assert.equal(getCandyBiomeAtX(100).candy, 1);
+  assert.equal(getCandyBiomeAtX(100).candyStorm, 0);
+  assert.ok(getCandyBiomeAtX(11890).candyStorm > 0 && getCandyBiomeAtX(11890).candyStorm < 1);
+  assert.equal(getCandyBiomeAtX(12500).candyStorm, 1);
   assert.equal(getBiomeBlendAtX(100).candy, 0);
 
-  assert.equal(selectMusicMode('playing', false, false, false, false, true), 'candy');
-  assert.equal(selectMusicMode('title', false, false, false, false, true), 'off');
+  assert.equal(selectMusicMode('playing', false, false, false, false, true, false), 'candy');
+  assert.equal(selectMusicMode('playing', false, false, false, false, true, true), 'candy_storm');
+  assert.equal(selectMusicMode('title', false, false, false, false, true, true), 'off');
 
   const bear = {
     id: 'tb',
@@ -1257,13 +1307,37 @@ test('candy biomes, music mode, and candy enemies behave properly', () => {
     grounded: true,
     hitFlash: 0,
   };
+  const darkBear = {
+    ...bear,
+    id: 'tdb',
+    kind: 'dark_gummy_bear' as const,
+  };
+  const stormPuff = {
+    ...puff,
+    id: 'tsp',
+    kind: 'storm_puff' as const,
+  };
+  const licoriceHopper = {
+    ...hopper,
+    id: 'tlh',
+    kind: 'licorice_hopper' as const,
+    phase: 1.15,
+    hopTimer: 0.01,
+  };
 
-  updateEnemies([bear, puff, hopper], 0.05, 1.0);
+  updateEnemies([bear, puff, hopper, darkBear, stormPuff, licoriceHopper], 0.05, 1.0);
   assert.ok(bear.x > 200, 'gummy_bear should move forward');
   assert.ok(puff.x < 200, 'candy_puff should float forward');
   assert.ok(hopper.telegraphTimer > 0, 'lollipop_hopper should telegraph before hopping');
+  assert.ok(darkBear.x > 200, 'dark_gummy_bear should move forward');
+  assert.ok(stormPuff.x < 200, 'storm_puff should float forward');
+  assert.ok(licoriceHopper.telegraphTimer > 0, 'licorice_hopper should telegraph before hopping');
 
   const drop = maybeCreateHeartPickup(puff, 'h-puff', () => 0.01);
   assert.ok(drop);
   assert.equal(drop.hover, true, 'candy_puff heart drops should hover');
+
+  const stormDrop = maybeCreateHeartPickup(stormPuff, 'h-storm-puff', () => 0.01);
+  assert.ok(stormDrop);
+  assert.equal(stormDrop.hover, true, 'storm_puff heart drops should hover');
 });

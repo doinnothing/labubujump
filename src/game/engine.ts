@@ -1173,7 +1173,7 @@ export class LabubuGameEngine {
       [this.thirdCheckpoint, this.map.biomeMode === 'candy' ? 'Пик!' : 'Башня!'],
       [this.fourthCheckpoint, this.map.biomeMode === 'candy' ? 'Шторм!' : 'Лес!'],
       [this.fifthCheckpoint, this.map.biomeMode === 'candy' ? 'Гроза!' : 'Руины!'],
-      [this.sixthCheckpoint, 'Чаща!'],
+      [this.sixthCheckpoint, this.map.biomeMode === 'candy' ? 'Вихрь!' : 'Чаща!'],
       [this.seventhCheckpoint, 'Шахты!'],
       [this.eighthCheckpoint, 'Гроты!'],
       [this.ninthCheckpoint, 'Копи!'],
@@ -1187,7 +1187,7 @@ export class LabubuGameEngine {
           this.player.lastCheckpointY = cp.y - this.player.h - 4;
           this.player.score += 250;
           this.audio.playCheckpoint();
-          const isStormCp = label === 'Шторм!' || label === 'Гроза!';
+          const isStormCp = label === 'Шторм!' || label === 'Гроза!' || label === 'Вихрь!';
           const isCandyCp = label === 'Конфетки!' || label === 'Пик!';
           const isForestCp = label === 'Лес!' || label === 'Руины!' || label === 'Чаща!';
           const isMineCp = label === 'Шахты!' || label === 'Гроты!' || label === 'Копи!';

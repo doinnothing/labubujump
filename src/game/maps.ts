@@ -1854,11 +1854,11 @@ export const MAPS: MapDefinition[] = [
   {
     id: 'candy-clouds',
     name: 'Конфетные облака',
-    subtitle: 'Воздушные острова и батуты',
-    difficulty: 'Лёгкий',
+    subtitle: 'Сладкий путь и конфетный шторм',
+    difficulty: 'Средний',
     unlocked: true,
     biomeMode: 'candy',
-    worldWidth: 11800,
+    worldWidth: 22400,
     worldHeight: 720,
     spawnX: 110,
     spawnY: 510 - 64,
@@ -1975,10 +1975,103 @@ export const MAPS: MapDefinition[] = [
       { id: 'cc-s23', x: 10390, y: 328, w: 205, h: 28, kind: 'stone', style: 'candy', oneWay: true },
       { id: 'cc-g20', x: 10445, y: 556, w: 260, h: 225, kind: 'ground', style: 'candy' },
 
-      // Final cloud ferry & Grand Cupcake Finish Terrace
+      // Final cloud ferry & Grand Border Terrace (Merchant before the storm!)
       { id: 'cc-g21', x: 10790, y: 546, w: 200, h: 240, kind: 'ground', style: 'candy' },
       { id: 'cc-g22', x: 11065, y: 506, w: 780, h: 280, kind: 'ground', style: 'candy' },
       { id: 'cc-s24', x: 11135, y: 396, w: 180, h: 26, kind: 'stone', style: 'candy', oneWay: true },
+
+      // === BIOME 2 — ZONE 5: Штормовые тучи (11995..15050) ===
+      // Storm entrance hub & checkpoint 4
+      { id: 'ccs-g1', x: 11995, y: 526, w: 460, h: 260, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-s0', x: 12265, y: 404, w: 145, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+
+      // Storm bounce cliff & bonus sky island
+      { id: 'ccs-g2', x: 12625, y: 492, w: 320, h: 295, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-bn1', x: 12835, y: 458, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s1', x: 12985, y: 278, w: 205, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c1', x: 13063, y: 170, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 4 },
+      { id: 'ccs-g3', x: 13110, y: 560, w: 380, h: 230, kind: 'ground', style: 'candy_storm' },
+
+      // Storm Ferry Chasm 1 (13490..14220)
+      { id: 'ccs-s2', x: 13795, y: 446, w: 140, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-bn2', x: 13831, y: 412, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s3', x: 13910, y: 230, w: 185, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c2', x: 13978, y: 122, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 4 },
+
+      // Ambush storm islands leading to Checkpoint 5
+      { id: 'ccs-g4', x: 14220, y: 516, w: 360, h: 270, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-g5', x: 14745, y: 472, w: 305, h: 315, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-bn3', x: 14800, y: 438, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s4', x: 14875, y: 274, w: 170, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+
+      // === BIOME 2 — ZONE 6: Лакричная бездна (15205..17940) ===
+      // Checkpoint 5 storm outpost
+      { id: 'ccs-g6', x: 15205, y: 510, w: 400, h: 275, kind: 'ground', style: 'candy_storm' },
+
+      // Licorice Column Gauntlet (15770..16710)
+      { id: 'ccs-g7', x: 15770, y: 580, w: 940, h: 210, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-pp1', x: 15860, y: 480, w: 68, h: 100, kind: 'pipe', style: 'candy_storm' },
+      { id: 'ccs-bn4', x: 15975, y: 546, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-pp2', x: 16115, y: 430, w: 68, h: 150, kind: 'pipe', style: 'candy_storm' },
+      { id: 'ccs-s5', x: 16180, y: 318, w: 185, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c3', x: 16248, y: 210, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 4 },
+      { id: 'ccs-pp3', x: 16395, y: 400, w: 68, h: 180, kind: 'pipe', style: 'candy_storm' },
+      { id: 'ccs-bn5', x: 16505, y: 546, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-pp4', x: 16615, y: 468, w: 68, h: 112, kind: 'pipe', style: 'candy_storm' },
+
+      // Vertical Storm Spire around black-licorice central column
+      { id: 'ccs-g8', x: 16880, y: 536, w: 610, h: 250, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-pp5', x: 17145, y: 332, w: 72, h: 204, kind: 'pipe', style: 'candy_storm' },
+      { id: 'ccs-s6', x: 16935, y: 436, w: 180, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-s7', x: 17245, y: 382, w: 190, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-s8', x: 16945, y: 306, w: 175, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-s9', x: 17075, y: 218, w: 210, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c4', x: 17156, y: 112, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 5 },
+      { id: 'ccs-bn6', x: 17395, y: 502, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+
+      // Storm ravine stepping island & landing
+      { id: 'ccs-s10', x: 17735, y: 386, w: 145, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-g9', x: 17940, y: 496, w: 260, h: 290, kind: 'ground', style: 'candy_storm' },
+
+      // === BIOME 2 — ZONE 7: Чёрный зефир (18355..20520) ===
+      // Checkpoint 6 dark marshmallow hub
+      { id: 'ccs-g10', x: 18355, y: 502, w: 410, h: 285, kind: 'ground', style: 'candy_storm' },
+
+      // Dark Wafer Sky Palace (multi-tier gauntlet)
+      { id: 'ccs-g11', x: 18925, y: 548, w: 900, h: 240, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-bn7', x: 18980, y: 514, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-b1', x: 19100, y: 422, w: 48, h: 48, kind: 'brick', style: 'candy_storm' },
+      { id: 'ccs-b2', x: 19148, y: 422, w: 48, h: 48, kind: 'brick', style: 'candy_storm' },
+      { id: 'ccs-b3', x: 19196, y: 422, w: 48, h: 48, kind: 'brick', style: 'candy_storm' },
+      { id: 'ccs-s11', x: 19310, y: 422, w: 195, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-s12', x: 19575, y: 422, w: 195, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-s13', x: 19180, y: 292, w: 210, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c5', x: 19261, y: 184, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 4 },
+      { id: 'ccs-s14', x: 19470, y: 292, w: 215, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c6', x: 19553, y: 184, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 5 },
+      { id: 'ccs-bn8', x: 19725, y: 514, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+
+      // Twin High-Speed Storm Lift Chasm (19825..20520)
+      { id: 'ccs-s15', x: 20095, y: 446, w: 140, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-bn9', x: 20131, y: 412, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s16', x: 20195, y: 242, w: 190, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c7', x: 20266, y: 136, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 5 },
+
+      // === BIOME 2 — ZONE 8: Эпицентр бури (20520..22400) ===
+      // Cyclone Bounce Cascade
+      { id: 'ccs-g12', x: 20520, y: 536, w: 290, h: 255, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-bn10', x: 20715, y: 502, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s17', x: 20895, y: 360, w: 160, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-bn12', x: 20941, y: 326, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-g13', x: 20955, y: 568, w: 215, h: 225, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-bn11', x: 21025, y: 534, w: 68, h: 34, kind: 'bounce', style: 'candy_storm' },
+      { id: 'ccs-s18', x: 21145, y: 294, w: 160, h: 28, kind: 'stone', style: 'candy_storm', oneWay: true },
+      { id: 'ccs-c8', x: 21201, y: 186, w: 48, h: 48, kind: 'crate', style: 'candy_storm', bonusCoins: 5 },
+
+      // Approach step & Grand Storm Summit Goal Terrace
+      { id: 'ccs-g14', x: 21445, y: 518, w: 140, h: 270, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-g15', x: 21685, y: 454, w: 715, h: 335, kind: 'ground', style: 'candy_storm' },
+      { id: 'ccs-s19', x: 21775, y: 344, w: 165, h: 26, kind: 'stone', style: 'candy_storm', oneWay: true },
     ],
     movingPlatforms: [
       // Ferry 1: gentle horizontal cotton-candy bridge out of Checkpoint 1 hub
@@ -2026,7 +2119,7 @@ export const MAPS: MapDefinition[] = [
         phase: 0.2,
         style: 'candy',
       },
-      // Ferry 4: celebratory diagonal cloud glide to the Grand Finish Terrace
+      // Ferry 4: celebratory diagonal cloud glide to the Merchant Border Terrace
       {
         id: 'cc-mp4',
         x: 10845,
@@ -2040,6 +2133,101 @@ export const MAPS: MapDefinition[] = [
         speed: 1.0,
         phase: 0.3,
         style: 'candy',
+      },
+      // === STORM BIOME FAST MOVING THUNDERCLOUD PLATFORMS ===
+      {
+        id: 'ccs-mp1',
+        x: 13560,
+        y: 486,
+        w: 104,
+        h: 26,
+        baseX: 13560,
+        baseY: 486,
+        rangeX: 70,
+        rangeY: 0,
+        speed: 1.95,
+        phase: 0.1,
+        style: 'candy_storm',
+      },
+      {
+        id: 'ccs-mp2',
+        x: 13995,
+        y: 468,
+        w: 98,
+        h: 26,
+        baseX: 13995,
+        baseY: 468,
+        rangeX: 0,
+        rangeY: 66,
+        speed: 2.15,
+        phase: 1.2,
+        style: 'candy_storm',
+      },
+      {
+        id: 'ccs-mp3',
+        x: 17565,
+        y: 478,
+        w: 98,
+        h: 26,
+        baseX: 17565,
+        baseY: 478,
+        rangeX: 52,
+        rangeY: 44,
+        speed: 2.25,
+        phase: 0.5,
+        style: 'candy_storm',
+      },
+      {
+        id: 'ccs-mp4',
+        x: 19905,
+        y: 484,
+        w: 94,
+        h: 26,
+        baseX: 19905,
+        baseY: 484,
+        rangeX: 55,
+        rangeY: 0,
+        speed: 2.45,
+        phase: 0.2,
+        style: 'candy_storm',
+      },
+      {
+        id: 'ccs-mp5',
+        x: 20335,
+        y: 454,
+        w: 94,
+        h: 26,
+        baseX: 20335,
+        baseY: 454,
+        rangeX: 0,
+        rangeY: 72,
+        speed: 2.55,
+        phase: 1.6,
+        style: 'candy_storm',
+      },
+      {
+        id: 'ccs-mp6',
+        x: 21310,
+        y: 432,
+        w: 96,
+        h: 26,
+        baseX: 21310,
+        baseY: 432,
+        rangeX: 62,
+        rangeY: 48,
+        speed: 2.6,
+        phase: 0.7,
+        style: 'candy_storm',
+      },
+    ],
+    merchants: [
+      {
+        id: 'm-candy-storm',
+        name: 'Сладкий путник',
+        greeting: 'Впереди конфетный шторм! Закупись перед грозой.',
+        x: 11460,
+        y: 506,
+        theme: 'candy',
       },
     ],
     coins: [
@@ -2164,6 +2352,87 @@ export const MAPS: MapDefinition[] = [
       { id: 'cc-coin104', x: 11275, y: 344, phase: 5.1 },
       { id: 'cc-coin105', x: 11345, y: 386, phase: 5.4 },
       { id: 'cc-coin106', x: 11385, y: 444, phase: 5.7 },
+
+      // === STORM BIOME COINS ===
+      // Zone 5: Штормовые тучи
+      { id: 'ccs-coin001', x: 11920, y: 446, phase: 0.0 },
+      { id: 'ccs-coin002', x: 12300, y: 352, phase: 0.3 },
+      { id: 'ccs-coin003', x: 12365, y: 352, phase: 0.6 },
+      { id: 'ccs-coin004', x: 12540, y: 428, phase: 0.9 },
+      { id: 'ccs-coin005', x: 12869, y: 336, phase: 1.2 },
+      { id: 'ccs-coin006', x: 12935, y: 264, phase: 1.5 },
+      { id: 'ccs-coin007', x: 13015, y: 226, phase: 1.8 },
+      { id: 'ccs-coin008', x: 13155, y: 226, phase: 2.1 },
+      { id: 'ccs-coin009', x: 13260, y: 498, phase: 2.4 },
+      { id: 'ccs-coin010', x: 13365, y: 498, phase: 2.7 },
+      // Storm Ferry Chasm 1
+      { id: 'ccs-coin011', x: 13595, y: 422, phase: 3.0 },
+      { id: 'ccs-coin012', x: 13690, y: 422, phase: 3.3 },
+      { id: 'ccs-coin013', x: 13865, y: 294, phase: 3.6 },
+      { id: 'ccs-coin014', x: 13930, y: 178, phase: 3.9 },
+      { id: 'ccs-coin015', x: 14060, y: 178, phase: 4.2 },
+      { id: 'ccs-coin016', x: 14045, y: 392, phase: 4.5 },
+      { id: 'ccs-coin017', x: 14355, y: 458, phase: 4.8 },
+      { id: 'ccs-coin018', x: 14465, y: 458, phase: 5.1 },
+      { id: 'ccs-coin019', x: 14665, y: 416, phase: 5.4 },
+      { id: 'ccs-coin020', x: 14915, y: 222, phase: 5.7 },
+      { id: 'ccs-coin021', x: 14995, y: 222, phase: 0.2 },
+
+      // Zone 6: Лакричная бездна
+      { id: 'ccs-coin022', x: 15894, y: 420, phase: 0.5 },
+      { id: 'ccs-coin023', x: 16009, y: 414, phase: 0.8 },
+      { id: 'ccs-coin024', x: 16149, y: 368, phase: 1.1 },
+      { id: 'ccs-coin025', x: 16210, y: 266, phase: 1.4 },
+      { id: 'ccs-coin026', x: 16325, y: 266, phase: 1.7 },
+      { id: 'ccs-coin027', x: 16429, y: 338, phase: 2.0 },
+      { id: 'ccs-coin028', x: 16539, y: 414, phase: 2.3 },
+      { id: 'ccs-coin029', x: 16649, y: 406, phase: 2.6 },
+      // Vertical Storm Spire
+      { id: 'ccs-coin030', x: 16985, y: 384, phase: 2.9 },
+      { id: 'ccs-coin031', x: 17065, y: 384, phase: 3.2 },
+      { id: 'ccs-coin032', x: 17295, y: 330, phase: 3.5 },
+      { id: 'ccs-coin033', x: 17375, y: 330, phase: 3.8 },
+      { id: 'ccs-coin034', x: 16995, y: 254, phase: 4.1 },
+      { id: 'ccs-coin035', x: 17110, y: 166, phase: 4.4 },
+      { id: 'ccs-coin036', x: 17245, y: 166, phase: 4.7 },
+      { id: 'ccs-coin037', x: 17429, y: 360, phase: 5.0 },
+      // Storm ravine
+      { id: 'ccs-coin038', x: 17615, y: 408, phase: 5.3 },
+      { id: 'ccs-coin039', x: 17775, y: 334, phase: 5.6 },
+      { id: 'ccs-coin040', x: 17845, y: 334, phase: 0.1 },
+
+      // Zone 7: Чёрный зефир
+      { id: 'ccs-coin041', x: 19014, y: 380, phase: 0.4 },
+      { id: 'ccs-coin042', x: 19172, y: 364, phase: 0.7 },
+      { id: 'ccs-coin043', x: 19355, y: 368, phase: 1.0 },
+      { id: 'ccs-coin044', x: 19455, y: 368, phase: 1.3 },
+      { id: 'ccs-coin045', x: 19625, y: 368, phase: 1.6 },
+      { id: 'ccs-coin046', x: 19725, y: 368, phase: 1.9 },
+      { id: 'ccs-coin047', x: 19215, y: 240, phase: 2.2 },
+      { id: 'ccs-coin048', x: 19355, y: 240, phase: 2.5 },
+      { id: 'ccs-coin049', x: 19515, y: 240, phase: 2.8 },
+      { id: 'ccs-coin050', x: 19645, y: 240, phase: 3.1 },
+      // Twin High-Speed Storm Lift Chasm
+      { id: 'ccs-coin051', x: 19955, y: 416, phase: 3.4 },
+      { id: 'ccs-coin052', x: 20165, y: 294, phase: 3.7 },
+      { id: 'ccs-coin053', x: 20225, y: 190, phase: 4.0 },
+      { id: 'ccs-coin054', x: 20355, y: 190, phase: 4.3 },
+      { id: 'ccs-coin055', x: 20382, y: 368, phase: 4.6 },
+
+      // Zone 8: Эпицентр бури
+      { id: 'ccs-coin056', x: 20749, y: 378, phase: 4.9 },
+      { id: 'ccs-coin057', x: 20825, y: 318, phase: 5.2 },
+      { id: 'ccs-coin058', x: 20975, y: 208, phase: 5.5 },
+      { id: 'ccs-coin059', x: 21065, y: 184, phase: 0.0 },
+      { id: 'ccs-coin060', x: 21165, y: 240, phase: 0.3 },
+      { id: 'ccs-coin061', x: 21285, y: 240, phase: 0.6 },
+      { id: 'ccs-coin062', x: 21358, y: 356, phase: 0.9 },
+      { id: 'ccs-coin063', x: 21515, y: 454, phase: 1.2 },
+      { id: 'ccs-coin064', x: 21810, y: 292, phase: 1.5 },
+      { id: 'ccs-coin065', x: 21865, y: 292, phase: 1.8 },
+      { id: 'ccs-coin066', x: 21920, y: 292, phase: 2.1 },
+      { id: 'ccs-coin067', x: 22005, y: 344, phase: 2.4 },
+      { id: 'ccs-coin068', x: 22045, y: 396, phase: 2.7 },
     ],
     enemies: [
       {
@@ -2322,11 +2591,50 @@ export const MAPS: MapDefinition[] = [
         baseY: 326,
         phase: 1.4,
       },
+      // === STORM BIOME ENEMIES (faster, denser, harder!) ===
+      // Zone 5: Штормовые тучи
+      { id: 'ccs-e1', kind: 'storm_puff', x: 12465, y: 330, w: 48, h: 36, minX: 12300, maxX: 12615, baseY: 330, phase: 0.2 },
+      { id: 'ccs-e2', kind: 'dark_gummy_bear', x: 12720, y: 492 - 40, w: 44, h: 40, minX: 12640, maxX: 12810, baseY: 492 - 40, phase: 0.5 },
+      { id: 'ccs-e3', kind: 'licorice_hopper', x: 13275, y: 560 - 46, w: 40, h: 46, minX: 13140, maxX: 13440, baseY: 560 - 46, phase: 0.9 },
+      { id: 'ccs-e4', kind: 'storm_puff', x: 13290, y: 382, w: 48, h: 36, minX: 13125, maxX: 13465, baseY: 382, phase: 1.4 },
+      { id: 'ccs-e5', kind: 'storm_puff', x: 13840, y: 325, w: 48, h: 36, minX: 13640, maxX: 14020, baseY: 325, phase: 2.0 },
+      { id: 'ccs-e6', kind: 'dark_gummy_bear', x: 14355, y: 516 - 40, w: 44, h: 40, minX: 14240, maxX: 14460, baseY: 516 - 40, phase: 0.3 },
+      { id: 'ccs-e7', kind: 'licorice_hopper', x: 14485, y: 516 - 46, w: 40, h: 46, minX: 14380, maxX: 14550, baseY: 516 - 46, phase: 1.2 },
+      { id: 'ccs-e8', kind: 'storm_puff', x: 14925, y: 365, w: 48, h: 36, minX: 14765, maxX: 15040, baseY: 365, phase: 0.7 },
+
+      // Zone 6: Лакричная бездна
+      { id: 'ccs-e9', kind: 'dark_gummy_bear', x: 16245, y: 580 - 40, w: 44, h: 40, minX: 16185, maxX: 16355, baseY: 580 - 40, phase: 0.4 },
+      { id: 'ccs-e10', kind: 'licorice_hopper', x: 16565, y: 580 - 46, w: 40, h: 46, minX: 16470, maxX: 16595, baseY: 580 - 46, phase: 1.1 },
+      { id: 'ccs-e11', kind: 'storm_puff', x: 16250, y: 266, w: 48, h: 36, minX: 16060, maxX: 16430, baseY: 266, phase: 1.8 },
+      { id: 'ccs-e12', kind: 'dark_gummy_bear', x: 17015, y: 536 - 40, w: 44, h: 40, minX: 16900, maxX: 17115, baseY: 536 - 40, phase: 0.8 },
+      { id: 'ccs-e13', kind: 'licorice_hopper', x: 17305, y: 536 - 46, w: 40, h: 46, minX: 17225, maxX: 17385, baseY: 536 - 46, phase: 0.2 },
+      { id: 'ccs-e14', kind: 'storm_puff', x: 17180, y: 274, w: 48, h: 36, minX: 16945, maxX: 17420, baseY: 274, phase: 2.3 },
+      { id: 'ccs-e15', kind: 'storm_puff', x: 17795, y: 318, w: 48, h: 36, minX: 17625, maxX: 17945, baseY: 318, phase: 1.0 },
+      { id: 'ccs-e16', kind: 'dark_gummy_bear', x: 18065, y: 496 - 40, w: 44, h: 40, minX: 17955, maxX: 18160, baseY: 496 - 40, phase: 1.6 },
+
+      // Zone 7: Чёрный зефир
+      { id: 'ccs-e17', kind: 'dark_gummy_bear', x: 19230, y: 548 - 40, w: 44, h: 40, minX: 19090, maxX: 19380, baseY: 548 - 40, phase: 0.3 },
+      { id: 'ccs-e18', kind: 'dark_gummy_bear', x: 19540, y: 548 - 40, w: 44, h: 40, minX: 19410, maxX: 19690, baseY: 548 - 40, phase: 1.9 },
+      { id: 'ccs-e19', kind: 'licorice_hopper', x: 19410, y: 422 - 46, w: 40, h: 46, minX: 19320, maxX: 19480, baseY: 422 - 46, phase: 0.7 },
+      { id: 'ccs-e20', kind: 'storm_puff', x: 19380, y: 344, w: 48, h: 36, minX: 19160, maxX: 19600, baseY: 344, phase: 1.3 },
+      { id: 'ccs-e21', kind: 'storm_puff', x: 19660, y: 230, w: 48, h: 36, minX: 19480, maxX: 19790, baseY: 230, phase: 2.5 },
+      { id: 'ccs-e22', kind: 'storm_puff', x: 20160, y: 340, w: 48, h: 36, minX: 19950, maxX: 20360, baseY: 340, phase: 0.6 },
+
+      // Zone 8: Эпицентр бури
+      { id: 'ccs-e23', kind: 'licorice_hopper', x: 20615, y: 536 - 46, w: 40, h: 46, minX: 20535, maxX: 20695, baseY: 536 - 46, phase: 0.4 },
+      { id: 'ccs-e24', kind: 'storm_puff', x: 21080, y: 256, w: 48, h: 36, minX: 20880, maxX: 21280, baseY: 256, phase: 1.5 },
+      { id: 'ccs-e25', kind: 'storm_puff', x: 21455, y: 382, w: 48, h: 36, minX: 21310, maxX: 21610, baseY: 382, phase: 2.1 },
+      { id: 'ccs-e26', kind: 'dark_gummy_bear', x: 21835, y: 454 - 40, w: 44, h: 40, minX: 21700, maxX: 21965, baseY: 454 - 40, phase: 0.9 },
+      { id: 'ccs-e27', kind: 'licorice_hopper', x: 21985, y: 454 - 46, w: 40, h: 46, minX: 21895, maxX: 22065, baseY: 454 - 46, phase: 0.1 },
+      { id: 'ccs-e28', kind: 'storm_puff', x: 21965, y: 274, w: 48, h: 36, minX: 21760, maxX: 22120, baseY: 274, phase: 1.7 },
     ],
     checkpoint: { x: 3100, y: 500 },
     secondCheckpoint: { x: 6120, y: 516 },
     thirdCheckpoint: { x: 9020, y: 492 },
-    goal: { x: 11420, y: 506, h: 210 },
+    fourthCheckpoint: { x: 12160, y: 526 },
+    fifthCheckpoint: { x: 15360, y: 510 },
+    sixthCheckpoint: { x: 18520, y: 502 },
+    goal: { x: 22120, y: 454, h: 220 },
     decor: [
       // Zone 1: Розовые облака
       { x: 38, y: 510, kind: 'cotton_tree', scale: 1.12, variant: 0 },
@@ -2398,14 +2706,66 @@ export const MAPS: MapDefinition[] = [
       { x: 10515, y: 556, kind: 'cupcake', scale: 1.06, variant: 0 },
       { x: 10635, y: 556, kind: 'cotton_tree', scale: 1.1, variant: 1 },
       { x: 10865, y: 546, kind: 'gummy_bush', scale: 0.98, variant: 1 },
-      // Grand Finish Cake Terrace
+      // Border Terrace (Merchant + Storm Threshold!)
       { x: 11105, y: 506, kind: 'cotton_tree', scale: 1.2, variant: 2 },
       { x: 11295, y: 506, kind: 'candy_cane', scale: 1.1, variant: 0 },
       { x: 11355, y: 506, kind: 'sugar_flower', scale: 1.05, variant: 0 },
-      { x: 11505, y: 506, kind: 'cupcake', scale: 1.28, variant: 0 },
-      { x: 11580, y: 506, kind: 'cotton_tree', scale: 1.22, variant: 0 },
-      { x: 11660, y: 506, kind: 'lollipop', scale: 1.18, variant: 2 },
-      { x: 11735, y: 506, kind: 'cupcake', scale: 1.14, variant: 1 },
+      { x: 11565, y: 506, kind: 'cupcake', scale: 1.05, variant: 0 },
+      { x: 11640, y: 506, kind: 'storm_sign', scale: 1.08, variant: 0 },
+      { x: 11720, y: 506, kind: 'dark_lollipop', scale: 1.14, variant: 0 },
+      { x: 11790, y: 506, kind: 'storm_tree', scale: 1.18, variant: 0 },
+
+      // === STORM BIOME DECOR ===
+      // Zone 5: Штормовые тучи
+      { x: 12055, y: 526, kind: 'storm_tree', scale: 1.16, variant: 1 },
+      { x: 12285, y: 526, kind: 'storm_bush', scale: 1.05, variant: 0 },
+      { x: 12390, y: 526, kind: 'licorice_cane', scale: 1.12, variant: 0 },
+      { x: 12680, y: 492, kind: 'dark_lollipop', scale: 1.15, variant: 1 },
+      { x: 12775, y: 492, kind: 'dark_macaron', scale: 1.04, variant: 0 },
+      { x: 13175, y: 560, kind: 'storm_tree', scale: 1.18, variant: 2 },
+      { x: 13410, y: 560, kind: 'dark_cupcake', scale: 1.08, variant: 0 },
+      { x: 14285, y: 516, kind: 'storm_bush', scale: 1.02, variant: 1 },
+      { x: 14515, y: 516, kind: 'dark_lollipop', scale: 1.2, variant: 0 },
+      { x: 14855, y: 472, kind: 'storm_tree', scale: 1.12, variant: 0 },
+      { x: 14985, y: 472, kind: 'storm_sign', scale: 1.0, variant: 0 },
+
+      // Zone 6: Лакричная бездна
+      { x: 15255, y: 510, kind: 'storm_tree', scale: 1.2, variant: 1 },
+      { x: 15465, y: 510, kind: 'dark_cupcake', scale: 1.05, variant: 1 },
+      { x: 15545, y: 510, kind: 'licorice_cane', scale: 1.15, variant: 1 },
+      { x: 15810, y: 580, kind: 'dark_lollipop', scale: 1.22, variant: 0 },
+      { x: 16055, y: 580, kind: 'storm_bush', scale: 1.08, variant: 0 },
+      { x: 16325, y: 580, kind: 'dark_macaron', scale: 1.1, variant: 1 },
+      { x: 16565, y: 580, kind: 'storm_tree', scale: 1.15, variant: 2 },
+      { x: 16935, y: 536, kind: 'licorice_cane', scale: 1.1, variant: 0 },
+      { x: 17055, y: 536, kind: 'storm_bush', scale: 1.04, variant: 0 },
+      { x: 17320, y: 536, kind: 'dark_lollipop', scale: 1.18, variant: 1 },
+      { x: 17445, y: 536, kind: 'dark_cupcake', scale: 1.02, variant: 0 },
+      { x: 18005, y: 496, kind: 'storm_tree', scale: 1.18, variant: 0 },
+      { x: 18135, y: 496, kind: 'dark_macaron', scale: 1.05, variant: 0 },
+
+      // Zone 7: Чёрный зефир
+      { x: 18410, y: 502, kind: 'storm_tree', scale: 1.22, variant: 1 },
+      { x: 18625, y: 502, kind: 'storm_sign', scale: 1.05, variant: 0 },
+      { x: 18705, y: 502, kind: 'dark_lollipop', scale: 1.2, variant: 0 },
+      { x: 19075, y: 548, kind: 'storm_tree', scale: 1.16, variant: 2 },
+      { x: 19305, y: 548, kind: 'dark_macaron', scale: 1.08, variant: 1 },
+      { x: 19485, y: 548, kind: 'dark_lollipop', scale: 1.24, variant: 1 },
+      { x: 19665, y: 548, kind: 'licorice_cane', scale: 1.14, variant: 0 },
+      { x: 19285, y: 292, kind: 'dark_cupcake', scale: 0.96, variant: 0 },
+      { x: 19575, y: 292, kind: 'dark_cupcake', scale: 0.96, variant: 1 },
+
+      // Zone 8: Эпицентр бури & Grand Storm Summit
+      { x: 20585, y: 536, kind: 'storm_tree', scale: 1.15, variant: 0 },
+      { x: 20675, y: 536, kind: 'storm_bush', scale: 1.04, variant: 0 },
+      { x: 21095, y: 568, kind: 'licorice_cane', scale: 1.1, variant: 0 },
+      { x: 21515, y: 518, kind: 'dark_lollipop', scale: 1.14, variant: 1 },
+      { x: 21740, y: 454, kind: 'storm_tree', scale: 1.26, variant: 1 },
+      { x: 21925, y: 454, kind: 'licorice_cane', scale: 1.16, variant: 0 },
+      { x: 22015, y: 454, kind: 'dark_macaron', scale: 1.08, variant: 0 },
+      { x: 22215, y: 454, kind: 'dark_cupcake', scale: 1.28, variant: 0 },
+      { x: 22290, y: 454, kind: 'storm_tree', scale: 1.24, variant: 2 },
+      { x: 22355, y: 454, kind: 'dark_lollipop', scale: 1.22, variant: 0 },
     ],
   },
   {

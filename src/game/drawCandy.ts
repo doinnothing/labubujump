@@ -49,131 +49,363 @@ export function drawCandyStormSkyAndParallax(
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
-  // Deep stormy indigo-plum candy thundercloud sky
+  // 1. Deep stormy midnight-plum -> bruised-violet -> electric-magenta horizon sky
   const grad = ctx.createLinearGradient(0, 0, 0, height);
-  grad.addColorStop(0, '#0f0724');
-  grad.addColorStop(0.5, '#251042');
-  grad.addColorStop(0.84, '#461559');
-  grad.addColorStop(1, '#2d123f');
+  grad.addColorStop(0, '#090418');
+  grad.addColorStop(0.32, '#1a0a36');
+  grad.addColorStop(0.68, '#361052');
+  grad.addColorStop(0.92, '#4a154d');
+  grad.addColorStop(1, '#240b38');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle distant sheet-lightning pulse
-  const boltCycle = (time * 0.42) % 4.5;
-  const flash = boltCycle < 0.14 ? 0.22 * (1 - boltCycle / 0.14) : boltCycle > 0.2 && boltCycle < 0.28 ? 0.13 : 0;
+  // 2. Distant eerie storm-moon eclipsed by swirling dark cotton-candy vortex
+  const moonX = width * 0.72 - camX * 0.018;
+  const moonY = height * 0.24;
+  ctx.save();
+  const moonGlow = ctx.createRadialGradient(moonX, moonY, 18, moonX, moonY, 210);
+  moonGlow.addColorStop(0, 'rgba(103, 232, 249, 0.34)');
+  moonGlow.addColorStop(0.35, 'rgba(192, 38, 211, 0.2)');
+  moonGlow.addColorStop(0.75, 'rgba(88, 28, 135, 0.08)');
+  moonGlow.addColorStop(1, 'rgba(15, 7, 36, 0)');
+  ctx.fillStyle = moonGlow;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 210, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle swirling storm halo rings around moon
+  for (let r = 0; r < 3; r++) {
+    ctx.strokeStyle = r % 2 === 0 ? 'rgba(103, 232, 249, 0.22)' : 'rgba(232, 121, 249, 0.18)';
+    ctx.lineWidth = 3 + r * 1.2;
+    ctx.beginPath();
+    const startA = time * (0.35 + r * 0.12) * (r % 2 === 0 ? 1 : -1) + r * 2;
+    ctx.arc(moonX, moonY, 64 + r * 22, startA, startA + Math.PI * 1.35);
+    ctx.stroke();
+  }
+  // Pale cyan-violet moon disc with dark crescent eclipse
+  ctx.fillStyle = '#cffafe';
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 40, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1b0b38';
+  ctx.beginPath();
+  ctx.arc(moonX - 11, moonY - 7, 33, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 3. Inverted dark-candy rainbow crack (broken violet-crimson-cyan arc)
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  const bowX = width * 0.28 - camX * 0.025;
+  const bowY = height * 0.9;
+  const darkBands = ['#6b21a8', '#be123c', '#0e7490', '#4c1d95', '#831843'];
+  for (let i = 0; i < darkBands.length; i++) {
+    ctx.strokeStyle = darkBands[i];
+    ctx.lineWidth = 10;
+    ctx.setLineDash([70 + i * 14, 24]);
+    ctx.lineDashOffset = -time * (8 + i * 2);
+    ctx.beginPath();
+    ctx.arc(bowX, bowY, 335 - i * 12, Math.PI * 1.06, Math.PI * 1.94);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 4. Distant swirling storm cyclone funnel silhouette
+  const vortexX = (((width * 0.56 - camX * 0.045) % (width + 520)) + (width + 520)) % (width + 520) - 200;
+  ctx.save();
+  const vGrad = ctx.createLinearGradient(vortexX, 0, vortexX, height - 110);
+  vGrad.addColorStop(0, 'rgba(15, 7, 36, 0.55)');
+  vGrad.addColorStop(0.55, 'rgba(76, 29, 149, 0.34)');
+  vGrad.addColorStop(1, 'rgba(232, 121, 249, 0.14)');
+  ctx.fillStyle = vGrad;
+  for (let s = 0; s < 10; s++) {
+    const t = s / 9;
+    const sw = 18 + (1 - t) * 110;
+    const swayX = Math.sin(time * 1.6 + s * 0.85) * (12 + (1 - t) * 16);
+    const sy = t * (height - 130);
+    ctx.beginPath();
+    ctx.ellipse(vortexX + swayX, sy, sw, 18 - t * 6, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 5. Distant sheet-lightning pulse & forked jagged bolt
+  const boltCycle = (time * 0.48) % 4.1;
+  const flash = boltCycle < 0.12 ? 0.25 * (1 - boltCycle / 0.12) : boltCycle > 0.18 && boltCycle < 0.26 ? 0.14 : 0;
   if (flash > 0.01) {
     ctx.fillStyle = `rgba(165, 243, 252, ${flash})`;
     ctx.fillRect(0, 0, width, height);
   }
-
-  // Far jagged lightning bolt silhouette in the distance
   if (flash > 0.05) {
-    const lx = width * 0.62 + Math.sin(Math.floor(time * 0.42) * 3.1) * (width * 0.22);
-    ctx.strokeStyle = `rgba(224, 242, 254, ${flash * 3.2})`;
-    ctx.lineWidth = 3.2;
+    const seed = Math.floor(time * 0.48);
+    const lx = width * 0.55 + Math.sin(seed * 3.7) * (width * 0.28);
+    ctx.save();
+    ctx.strokeStyle = `rgba(224, 242, 254, ${Math.min(1, flash * 3.6)})`;
+    ctx.lineWidth = 3.6;
+    ctx.lineJoin = 'round';
     ctx.beginPath();
     ctx.moveTo(lx, 0);
-    ctx.lineTo(lx - 26, height * 0.22);
-    ctx.lineTo(lx + 12, height * 0.3);
-    ctx.lineTo(lx - 34, height * 0.54);
+    ctx.lineTo(lx - 30, height * 0.19);
+    ctx.lineTo(lx + 14, height * 0.27);
+    ctx.lineTo(lx - 36, height * 0.48);
+    ctx.lineTo(lx + 6, height * 0.56);
+    ctx.lineTo(lx - 18, height * 0.72);
     ctx.stroke();
-  }
-
-  // Brooding dark violet thunderclouds with electric-cyan & magenta rims
-  const cloudWrap = width + 420;
-  for (let i = 0; i < 8; i++) {
-    const rawX = i * 240 + time * (22 + (i % 3) * 8) - camX * (0.07 + (i % 2) * 0.04);
-    const cx = (((rawX % cloudWrap) + cloudWrap) % cloudWrap) - 210;
-    const cy = 54 + (i % 3) * 44;
-    const sc = 0.95 + (i % 3) * 0.28;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(sc, sc);
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(30, 14, 54, 0.88)' : 'rgba(20, 10, 40, 0.9)';
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(103, 232, 249, 0.35)' : 'rgba(232, 121, 249, 0.32)';
+    // Side fork
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(-34, 6, 26, 0, Math.PI * 2);
-    ctx.arc(0, -10, 34, 0, Math.PI * 2);
-    ctx.arc(36, 4, 28, 0, Math.PI * 2);
-    ctx.roundRect(-56, 4, 114, 24, 12);
-    ctx.fill();
+    ctx.moveTo(lx - 36, height * 0.48);
+    ctx.lineTo(lx - 68, height * 0.58);
+    ctx.lineTo(lx - 58, height * 0.65);
     ctx.stroke();
     ctx.restore();
   }
 
-  // Far dark-licorice hill ridge & sinister candy castles
-  ctx.fillStyle = '#1b0d33';
-  ctx.beginPath();
-  ctx.moveTo(0, height);
-  for (let x = 0; x <= width + 32; x += 32) {
-    const wx = x + camX * 0.14;
-    const y = height - 185 - Math.abs(Math.sin(wx * 0.0038)) * 56 - Math.sin(wx * 0.0019) * 22;
-    ctx.lineTo(x, y);
-  }
-  ctx.lineTo(width, height);
-  ctx.closePath();
-  ctx.fill();
-
-  const spireSpacing = 360;
-  const spireStart = Math.floor((camX * 0.2) / spireSpacing) - 1;
-  const spireEnd = spireStart + Math.ceil(width / spireSpacing) + 3;
-  for (let i = spireStart; i <= spireEnd; i++) {
-    const sx = i * spireSpacing - camX * 0.2;
-    const baseY = height - 115;
-    if (Math.abs(i) % 2 === 0) {
-      // Dark lollipop silhouette
-      const h = 115 + (Math.abs(i * 31) % 45);
-      ctx.fillStyle = '#25123f';
-      ctx.fillRect(sx - 5, baseY - h, 10, h + 30);
+  // 6. Brooding anvil thunderclouds with electric-cyan & hot-magenta rims
+  const cloudWrap = width + 440;
+  for (let i = 0; i < 8; i++) {
+    const rawX = i * 240 + time * (26 + (i % 3) * 10) - camX * (0.07 + (i % 2) * 0.04);
+    const cx = (((rawX % cloudWrap) + cloudWrap) % cloudWrap) - 220;
+    const cy = 48 + (i % 3) * 44 + Math.sin(time * 1.4 + i) * 3.5;
+    const sc = 0.95 + (i % 3) * 0.28;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(sc, sc);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(22, 10, 44, 0.9)' : 'rgba(15, 7, 32, 0.92)';
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(103, 232, 249, 0.42)' : 'rgba(232, 121, 249, 0.36)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(-36, 7, 25, 0, Math.PI * 2);
+    ctx.arc(-6, -12, 34, 0, Math.PI * 2);
+    ctx.arc(34, 2, 28, 0, Math.PI * 2);
+    ctx.roundRect(-58, 5, 118, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    // Subtle glowing underbelly charge
+    if (i % 3 === 0) {
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
       ctx.beginPath();
-      ctx.arc(sx, baseY - h, 30, 0, Math.PI * 2);
+      ctx.ellipse(0, 22, 42, 7, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(232, 121, 249, 0.25)';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    } else {
-      // Twisted dark-icing spire
-      const h = 150 + (Math.abs(i * 47) % 55);
-      ctx.fillStyle = '#180c2e';
+    }
+    ctx.restore();
+  }
+
+  // 7. Far jagged obsidian-wafer mountain peaks with frosted magenta ridges
+  const peakSpacing = 220;
+  const peakScroll = camX * 0.11;
+  const pStart = Math.floor(peakScroll / peakSpacing) - 1;
+  const pEnd = pStart + Math.ceil(width / peakSpacing) + 3;
+  const peakBase = height - 108;
+  for (let i = pStart; i <= pEnd; i++) {
+    const px = i * peakSpacing - peakScroll;
+    const ph = 140 + (Math.abs(i * 53) % 95);
+    const pw = 128 + (Math.abs(i * 29) % 44);
+    ctx.fillStyle = '#15082b';
+    ctx.beginPath();
+    ctx.moveTo(px - pw, peakBase + 40);
+    ctx.lineTo(px - pw * 0.18, peakBase - ph * 0.85);
+    ctx.lineTo(px, peakBase - ph);
+    ctx.lineTo(px + pw * 0.28, peakBase - ph * 0.72);
+    ctx.lineTo(px + pw, peakBase + 40);
+    ctx.closePath();
+    ctx.fill();
+    // Lit cyan-violet cliff ridge
+    ctx.fillStyle = '#2d1154';
+    ctx.beginPath();
+    ctx.moveTo(px, peakBase - ph);
+    ctx.lineTo(px + pw * 0.28, peakBase - ph * 0.72);
+    ctx.lineTo(px + pw * 0.14, peakBase + 40);
+    ctx.lineTo(px - pw * 0.06, peakBase + 40);
+    ctx.closePath();
+    ctx.fill();
+    // Dripping neon icing cap on mountain summit
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(192, 38, 211, 0.32)' : 'rgba(34, 211, 238, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(px, peakBase - ph);
+    ctx.lineTo(px + pw * 0.22, peakBase - ph * 0.7);
+    ctx.lineTo(px + pw * 0.05, peakBase - ph * 0.62);
+    ctx.lineTo(px - pw * 0.16, peakBase - ph * 0.74);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 8. Distant ruined dark-candy citadel (twisted antonym of the pastel castle!)
+  const castleSpacing = 820;
+  const castleScroll = camX * 0.14;
+  const cStart = Math.floor(castleScroll / castleSpacing) - 1;
+  const cEnd = cStart + Math.ceil(width / castleSpacing) + 2;
+  const cBase = height - 138;
+  for (let i = cStart; i <= cEnd; i++) {
+    const cx = i * castleSpacing - castleScroll + 310;
+    ctx.save();
+    ctx.globalAlpha = 0.86;
+    ctx.fillStyle = '#1b0b34';
+    ctx.fillRect(cx - 60, cBase - 96, 120, 140);
+    for (const [tx, tw, th, tilt, win] of [
+      [cx - 56, 32, 152, -0.07, '#f472b6'],
+      [cx, 44, 214, 0.03, '#22d3ee'],
+      [cx + 56, 30, 138, 0.09, '#fde047'],
+    ] as const) {
+      ctx.save();
+      ctx.translate(tx, cBase);
+      ctx.rotate(tilt);
+      ctx.fillStyle = '#220e40';
+      ctx.fillRect(-tw / 2, -th, tw, th + 20);
+      // Jagged broken-cone spire
+      ctx.fillStyle = '#3b0764';
       ctx.beginPath();
-      ctx.moveTo(sx - 34, baseY + 30);
-      ctx.lineTo(sx, baseY - h);
-      ctx.lineTo(sx + 34, baseY + 30);
+      ctx.moveTo(-tw / 2 - 8, -th + 2);
+      ctx.lineTo(-tw * 0.12, -th - 54);
+      ctx.lineTo(tw * 0.25, -th - 34);
+      ctx.lineTo(tw / 2 + 8, -th + 2);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.35)';
-      ctx.fillRect(sx - 4, baseY - h * 0.55, 8, 12);
+      // Glowing arched storm window
+      ctx.fillStyle = win;
+      ctx.globalAlpha = 0.55 + 0.35 * Math.sin(time * 3.4 + tx);
+      ctx.beginPath();
+      ctx.arc(0, -th + 28, 5, Math.PI, Math.PI * 2);
+      ctx.lineTo(5, -th + 42);
+      ctx.lineTo(-5, -th + 42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // 9. Mid-distance floating storm islets & backward-spinning dark lollipops + licorice arches
+  const propSpacing = 280;
+  const propScroll = camX * 0.22;
+  const prStart = Math.floor(propScroll / propSpacing) - 1;
+  const prEnd = prStart + Math.ceil(width / propSpacing) + 3;
+  for (let i = prStart; i <= prEnd; i++) {
+    const sx = i * propSpacing - propScroll;
+    const baseY = height - 110;
+    const mod = Math.abs(i) % 3;
+    if (mod === 0) {
+      // Dark spinning lollipop silhouette tilted in the gale
+      const h = 112 + (Math.abs(i * 31) % 52);
+      ctx.save();
+      ctx.translate(sx, baseY + 10);
+      ctx.rotate(-0.14 + Math.sin(time * 1.8 + i) * 0.04);
+      ctx.fillStyle = '#1e1033';
+      ctx.fillRect(-4.5, -h, 9, h + 20);
+      ctx.translate(0, -h);
+      drawSwirlDisc(ctx, 28, i % 2 === 0 ? '#831843' : '#4c1d95', '#15082b', -time * 0.9 + i);
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(244, 114, 182, 0.35)' : 'rgba(103, 232, 249, 0.32)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (mod === 1) {
+      // Crooked black-licorice arch with glowing cyan cracks
+      ctx.save();
+      ctx.strokeStyle = '#1c0c36';
+      ctx.lineWidth = 18;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(sx, baseY + 14, 58, Math.PI, Math.PI * 1.92);
+      ctx.stroke();
+      ctx.setLineDash([12, 16]);
+      ctx.strokeStyle = 'rgba(192, 38, 211, 0.28)';
+      ctx.lineWidth = 10;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    } else {
+      // Floating dark-cloud silhouette island with hanging stalactites & tiny bolt
+      const iy = baseY - 120 - (Math.abs(i * 41) % 60) + Math.sin(time * 1.1 + i) * 6;
+      ctx.fillStyle = '#1e0e3a';
+      ctx.beginPath();
+      ctx.roundRect(sx - 44, iy, 88, 20, 10);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(sx - 28, iy + 18);
+      ctx.lineTo(sx - 12, iy + 48);
+      ctx.lineTo(sx + 6, iy + 22);
+      ctx.lineTo(sx + 20, iy + 40);
+      ctx.lineTo(sx + 32, iy + 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(103, 232, 249, 0.3)';
+      ctx.fillRect(sx - 34, iy + 2, 68, 3);
     }
   }
 
-  // Near stormy plum cloud bank along bottom horizon
-  ctx.fillStyle = '#2a1242';
-  ctx.beginPath();
-  ctx.moveTo(0, height);
-  for (let x = 0; x <= width + 32; x += 32) {
-    const wx = x + camX * 0.32;
-    const y = height - 88 - Math.abs(Math.sin(wx * 0.0062)) * 32;
-    ctx.lineTo(x, y);
-  }
-  ctx.lineTo(width, height);
-  ctx.closePath();
-  ctx.fill();
+  // 10. Churning dark-plum thundercloud ridge along lower horizon
+  const drawStormBank = (
+    scroll: number,
+    baseY: number,
+    puffR: number,
+    step: number,
+    fill: string,
+    rim: string
+  ) => {
+    const start = Math.floor(scroll / step) - 2;
+    const end = start + Math.ceil(width / step) + 4;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(-40, height + 20);
+    for (let i = start; i <= end; i++) {
+      const px = i * step - scroll;
+      const lift = Math.abs(Math.sin(i * 1.45 + time * 0.25)) * 28;
+      ctx.arc(px, baseY - lift, puffR + (Math.abs(i * 23) % 12), Math.PI, Math.PI * 2);
+    }
+    ctx.lineTo(width + 40, height + 20);
+    ctx.closePath();
+    ctx.fill();
 
-  // Slanted diagonal sugar-rain streaks across the storm sky
-  ctx.strokeStyle = 'rgba(165, 243, 252, 0.32)';
-  ctx.lineWidth = 1.6;
+    ctx.fillStyle = rim;
+    for (let i = start; i <= end; i++) {
+      if (Math.abs(i) % 2 !== 0) continue;
+      const px = i * step - scroll;
+      const lift = Math.abs(Math.sin(i * 1.45 + time * 0.25)) * 28;
+      ctx.beginPath();
+      ctx.ellipse(px - 6, baseY - lift - puffR * 0.65, puffR * 0.38, puffR * 0.14, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  drawStormBank(camX * 0.28, height - 92, 50, 72, '#220f3b', 'rgba(192, 38, 211, 0.2)');
+  drawStormBank(camX * 0.42, height - 48, 42, 60, '#160829', 'rgba(34, 211, 238, 0.16)');
+
+  // 11. Whipping horizontal storm mist band
+  const mistGrad = ctx.createLinearGradient(0, height - 135, 0, height);
+  mistGrad.addColorStop(0, 'rgba(76, 29, 149, 0)');
+  mistGrad.addColorStop(0.55, 'rgba(107, 33, 168, 0.16)');
+  mistGrad.addColorStop(1, 'rgba(15, 7, 36, 0.48)');
+  ctx.fillStyle = mistGrad;
+  ctx.fillRect(0, height - 135, width, 135);
+
+  // 12. Slanted diagonal sugar-rain streaks & crackling neon storm sparks
+  ctx.strokeStyle = 'rgba(165, 243, 252, 0.36)';
+  ctx.lineWidth = 1.65;
   ctx.lineCap = 'round';
   const rainWrapW = width + 220;
   const rainWrapH = height + 160;
-  for (let i = 0; i < 48; i++) {
-    const rx = (((i * 97 - time * (320 + (i % 5) * 45) - camX * 0.55) % rainWrapW) + rainWrapW) % rainWrapW - 80;
-    const ry = (((i * 73 + time * (520 + (i % 4) * 60)) % rainWrapH) + rainWrapH) % rainWrapH - 60;
-    const len = 16 + (i % 4) * 6;
+  for (let i = 0; i < 62; i++) {
+    const rx = (((i * 97 - time * (360 + (i % 5) * 52) - camX * 0.6) % rainWrapW) + rainWrapW) % rainWrapW - 80;
+    const ry = (((i * 73 + time * (560 + (i % 4) * 65)) % rainWrapH) + rainWrapH) % rainWrapH - 60;
+    const len = 18 + (i % 4) * 7;
     ctx.beginPath();
     ctx.moveTo(rx, ry);
-    ctx.lineTo(rx - len * 0.45, ry + len);
+    ctx.lineTo(rx - len * 0.48, ry + len);
     ctx.stroke();
+  }
+  const sparkColors = ['#22d3ee', '#f472b6', '#fde047'];
+  for (let i = 0; i < 18; i++) {
+    const sx = (((i * 151 - time * (110 + (i % 4) * 28) - camX * 0.44) % (width + 60)) + (width + 60)) % (width + 60) - 30;
+    const sy = (((i * 89 + Math.sin(time * 2.2 + i) * 34) % (height * 0.85)) + height * 0.85) % (height * 0.85) + 28;
+    const pulse = 0.35 + 0.65 * Math.sin(time * 6.5 + i * 2.1);
+    ctx.fillStyle = sparkColors[i % sparkColors.length];
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha)) * pulse * 0.78;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 2.2 + (i % 2) * 1.1, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();

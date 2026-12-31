@@ -1415,6 +1415,23 @@ export function drawBlock(
       ctx.fillRect(0, 48, b.w, 10);
       ctx.fillRect(0, 96, b.w, 8);
 
+      // Subtle glowing licorice-frost cracks & lightning flecks along storm cliff face
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.26)';
+      ctx.lineWidth = 1.6;
+      for (let cx = 36; cx < b.w - 30; cx += 92) {
+        const ch = 18 + ((cx * 17) % 34);
+        ctx.beginPath();
+        ctx.moveTo(cx, 24);
+        ctx.lineTo(cx + 8, 24 + ch * 0.45);
+        ctx.lineTo(cx - 5, 24 + ch * 0.72);
+        ctx.lineTo(cx + 3, 24 + ch);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.16)';
+      for (let sx = 12; sx < b.w; sx += 58) {
+        ctx.fillRect(sx, 20, 18, b.h - 20);
+      }
+
       // Electric-violet frosting cap
       const capGrad = ctx.createLinearGradient(0, 0, 0, 22);
       capGrad.addColorStop(0, '#e879f9');
@@ -1874,8 +1891,8 @@ export function drawBlock(
 
     // Inner recessed bevel frame
     ctx.strokeStyle = used
-      ? (isCandy ? '#8d6478' : isMines ? '#160e24' : isCastle ? '#251d2e' : isForest ? '#192d29' : '#5e4d3e')
-      : isCandy ? '#9d174d' : isMines ? '#2e1065' : isCastle ? '#6b3704' : isForest ? '#064e3b' : '#9a5e08';
+      ? (isStorm ? '#312e81' : isCandy ? '#8d6478' : isMines ? '#160e24' : isCastle ? '#251d2e' : isForest ? '#192d29' : '#5e4d3e')
+      : isStorm ? '#22d3ee' : isCandy ? '#9d174d' : isMines ? '#2e1065' : isCastle ? '#6b3704' : isForest ? '#064e3b' : '#9a5e08';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.roundRect(5, 5, b.w - 10, b.h - 10, 5);
@@ -1888,7 +1905,7 @@ export function drawBlock(
       [9, b.h - 9],
       [b.w - 9, b.h - 9],
     ]) {
-      ctx.fillStyle = used ? '#5b4855' : isCandy ? '#831843' : isMines ? '#1e1b4b' : isForest ? '#022c22' : '#6c3f06';
+      ctx.fillStyle = used ? (isStorm ? '#1e1b4b' : '#5b4855') : isStorm ? '#0f0724' : isCandy ? '#831843' : isMines ? '#1e1b4b' : isForest ? '#022c22' : '#6c3f06';
       ctx.beginPath();
       ctx.arc(rx, ry, 2.6, 0, Math.PI * 2);
       ctx.fill();
@@ -1906,15 +1923,15 @@ export function drawBlock(
       ctx.font = '800 28px Rubik, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.strokeStyle = isCandy ? '#6b2147' : isMines ? '#1e1b4b' : isForest ? '#064e3b' : '#5c3405';
+      ctx.strokeStyle = isStorm ? '#0f0724' : isCandy ? '#6b2147' : isMines ? '#1e1b4b' : isForest ? '#064e3b' : '#5c3405';
       ctx.lineWidth = 4;
       ctx.strokeText('?', 0, 1.5);
-      ctx.fillStyle = isMines ? '#a5f3fc' : '#fffdf2';
+      ctx.fillStyle = isStorm ? '#67e8f9' : isMines ? '#a5f3fc' : '#fffdf2';
       ctx.fillText('?', 0, 0);
       ctx.restore();
     }
 
-    ctx.strokeStyle = isCandy ? '#6b2147' : isMines ? '#0d061a' : isCastle ? '#120b1a' : isForest ? '#0f2421' : '#3d2a21';
+    ctx.strokeStyle = isStorm ? '#67e8f9' : isCandy ? '#6b2147' : isMines ? '#0d061a' : isCastle ? '#120b1a' : isForest ? '#0f2421' : '#3d2a21';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.roundRect(0, 0, b.w, b.h, 8);
